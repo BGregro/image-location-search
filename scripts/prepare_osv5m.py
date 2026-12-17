@@ -30,6 +30,11 @@ def main() -> None:
     ap.add_argument("-n", type=int, default=500, help="number of images")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="data/osv5m_sample")
+    ap.add_argument(
+        "--exclude",
+        default=None,
+        help="labels.csv of another sample whose photos must not be reused (keeps a tuning set apart from the test set)",
+    )
     args = ap.parse_args()
 
     out = Path(args.out)
@@ -46,6 +51,9 @@ def main() -> None:
                 if name.endswith(".jpg"):
                     members.append((zp, name, Path(name).stem))
     members = [m for m in members if m[2] in labels.index]
+    if args.exclude:
+        skip = set(pd.read_csv(args.exclude, dtype={"id": str})["id"])
+        members = [m for m in members if m[2] not in skip]
     print(f"{len(members)} labelled test images available")
 
     rng = random.Random(args.seed)

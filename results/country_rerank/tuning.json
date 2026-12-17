@@ -1,0 +1,194 @@
+{
+  "photos": 500,
+  "clip_alone_country_acc": 0.408,
+  "streetclip_alone_country_acc": 0.444,
+  "geoclip_only": {
+    "geoguessr": 2495.908,
+    "median_km": 856.3097150944509,
+    "country": 0.452
+  },
+  "clip": {
+    "best": {
+      "country_weight": 1.5,
+      "country_mass_weight": 2,
+      "top_n": 100,
+      "geoguessr": 2626.166,
+      "median_km": 803.1439281071807,
+      "country": 0.514
+    },
+    "top10": [
+      {
+        "country_weight": 1.5,
+        "country_mass_weight": 2,
+        "top_n": 100,
+        "geoguessr": 2626.166,
+        "median_km": 803.1439281071807,
+        "country": 0.514
+      },
+      {
+        "country_weight": 2,
+        "country_mass_weight": 1,
+        "top_n": 20,
+        "geoguessr": 2622.05,
+        "median_km": 815.6062781267995,
+        "country": 0.5
+      },
+      {
+        "country_weight": 1,
+        "country_mass_weight": 2,
+        "top_n": 100,
+        "geoguessr": 2621.722,
+        "median_km": 803.1439281071807,
+        "country": 0.508
+      },
+      {
+        "country_weight": 1,
+        "country_mass_weight": 0,
+        "top_n": 20,
+        "geoguessr": 2621.23,
+        "median_km": 824.9227448181126,
+        "country": 0.49
+      },
+      {
+        "country_weight": 0.75,
+        "country_mass_weight": 0.25,
+        "top_n": 20,
+        "geoguessr": 2621.166,
+        "median_km": 815.6062781267995,
+        "country": 0.496
+      },
+      {
+        "country_weight": 1,
+        "country_mass_weight": 0.25,
+        "top_n": 20,
+        "geoguessr": 2619.516,
+        "median_km": 819.662230808941,
+        "country": 0.496
+      },
+      {
+        "country_weight": 3,
+        "country_mass_weight": 2,
+        "top_n": 20,
+        "geoguessr": 2618.912,
+        "median_km": 815.6062781267995,
+        "country": 0.504
+      },
+      {
+        "country_weight": 1.5,
+        "country_mass_weight": 1,
+        "top_n": 20,
+        "geoguessr": 2618.716,
+        "median_km": 815.6062781267995,
+        "country": 0.504
+      },
+      {
+        "country_weight": 2,
+        "country_mass_weight": 1,
+        "top_n": 1000,
+        "geoguessr": 2618.316,
+        "median_km": 815.6062781267995,
+        "country": 0.506
+      },
+      {
+        "country_weight": 1,
+        "country_mass_weight": 0.5,
+        "top_n": 20,
+        "geoguessr": 2618.232,
+        "median_km": 819.662230808941,
+        "country": 0.498
+      }
+    ]
+  },
+  "streetclip": {
+    "best": {
+      "country_weight": 3,
+      "country_mass_weight": 2,
+      "top_n": 1000,
+      "geoguessr": 2773.368,
+      "median_km": 725.9762890063292,
+      "country": 0.544
+    },
+    "top10": [
+      {
+        "country_weight": 3,
+        "country_mass_weight": 2,
+        "top_n": 1000,
+        "geoguessr": 2773.368,
+        "median_km": 725.9762890063292,
+        "country": 0.544
+      },
+      {
+        "country_weight": 2,
+        "country_mass_weight": 1,
+        "top_n": 1000,
+        "geoguessr": 2764.964,
+        "median_km": 730.0679606282399,
+        "country": 0.534
+      },
+      {
+        "country_weight": 1.5,
+        "country_mass_weight": 0.5,
+        "top_n": 1000,
+        "geoguessr": 2761.522,
+        "median_km": 725.9762890063292,
+        "country": 0.534
+      },
+      {
+        "country_weight": 3,
+        "country_mass_weight": 2,
+        "top_n": 100,
+        "geoguessr": 2759.308,
+        "median_km": 725.9762890063292,
+        "country": 0.542
+      },
+      {
+        "country_weight": 1.5,
+        "country_mass_weight": 0.5,
+        "top_n": 100,
+        "geoguessr": 2757.602,
+        "median_km": 724.3035271505898,
+        "country": 0.534
+      },
+      {
+        "country_weight": 2,
+        "country_mass_weight": 1,
+        "top_n": 100,
+        "geoguessr": 2756.432,
+        "median_km": 725.9762890063292,
+        "country": 0.534
+      },
+      {
+        "country_weight": 1.5,
+        "country_mass_weight": 0.25,
+        "top_n": 20,
+        "geoguessr": 2752.15,
+        "median_km": 724.3035271505898,
+        "country": 0.534
+      },
+      {
+        "country_weight": 1.5,
+        "country_mass_weight": 1,
+        "top_n": 1000,
+        "geoguessr": 2748.514,
+        "median_km": 727.1497129312968,
+        "country": 0.544
+      },
+      {
+        "country_weight": 1,
+        "country_mass_weight": 0.25,
+        "top_n": 1000,
+        "geoguessr": 2748.252,
+        "median_km": 730.8186805184525,
+        "country": 0.534
+      },
+      {
+        "country_weight": 2,
+        "country_mass_weight": 0.5,
+        "top_n": 20,
+        "geoguessr": 2747.182,
+        "median_km": 730.0679606282399,
+        "country": 0.532
+      }
+    ]
+  }
+}

@@ -15,7 +15,7 @@ __all__ = ["Location", "locate"]
 class Location:
     lat: float
     lon: float
-    source: str  # "exif" or "geoclip"
+    source: str  # "exif", or the model method that made the guess
     confidence: float | None  # model probability of the top guess; None for EXIF
     place: Place | None = None
     alternatives: list[dict] = field(default_factory=list)
@@ -25,29 +25,45 @@ class Location:
         return map_link(self.lat, self.lon)
 
 
-_locator = None
+# "geoclip": GeoCLIP alone (the baseline).
+# "clip" / "streetclip": GeoCLIP reranked by a zero-shot country classifier
+# (see rerank.py). Results for each are in results/.
+METHODS = ("geoclip", "clip", "streetclip")
+DEFAULT_METHOD = "streetclip"
+
+_locators: dict = {}
 
 
-def _get_locator():
-    global _locator
-    if _locator is None:
-        from .model import GeoCLIPLocator
+def _get_locator(method: str):
+    if method not in _locators:
+        if method == "geoclip":
+            from .model import GeoCLIPLocator
 
-        _locator = GeoCLIPLocator()
-    return _locator
+            _locators[method] = GeoCLIPLocator()
+        else:
+            from .rerank import CountryRerankedLocator
+
+            _locators[method] = CountryRerankedLocator(method)
+    return _locators[method]
 
 
-def locate(path: str | Path, top_k: int = 5, use_exif: bool = True, geocode: bool = True) -> Location:
+def locate(
+    path: str | Path,
+    top_k: int = 5,
+    use_exif: bool = True,
+    geocode: bool = True,
+    method: str = DEFAULT_METHOD,
+) -> Location:
     """Best guess of where the photo at `path` was taken."""
     if use_exif and (gps := read_gps(path)):
         loc = Location(gps[0], gps[1], source="exif", confidence=None)
     else:
-        guesses = _get_locator().predict_path(path, top_k=top_k)
+        guesses = _get_locator(method).predict_path(path, top_k=top_k)
         best = guesses[0]
         loc = Location(
             best.lat,
             best.lon,
-            source="geoclip",
+            source=method,
             confidence=best.prob,
             alternatives=[{"lat": g.lat, "lon": g.lon, "prob": g.prob} for g in guesses[1:]],
         )
