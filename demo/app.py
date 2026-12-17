@@ -28,13 +28,20 @@ VERSION = os.environ.get("GEOLOCATE_VERSION", "dev")
 
 
 def _warm_up() -> None:
-    """Load the model in the background so the first guess is not extra slow."""
-    try:
-        import geolocate
+    """Load the models in the background so the first real guess is not extra slow.
 
-        loader = getattr(geolocate, "_get_locator", None)
-        if loader:
-            loader()
+    Uses the public locate() on a blank image, so it keeps working whatever
+    models the package uses internally.
+    """
+    try:
+        import tempfile
+
+        from PIL import Image
+
+        with tempfile.NamedTemporaryFile(suffix=".jpg") as f:
+            Image.new("RGB", (224, 224), "gray").save(f.name)
+            locate(f.name, use_exif=False, geocode=False)
+        print("models loaded", file=sys.stderr)
     except Exception as e:  # never block the UI on this
         print(f"warm-up skipped: {e}", file=sys.stderr)
 
@@ -98,7 +105,7 @@ def summary_md(loc, guesses: list[dict]) -> str:
     if loc.source == "exif":
         how = "Read from the photo's own GPS data, so this should be exact."
     else:
-        how = f"AI guess (GeoCLIP), confidence {best['prob']:.1%}."
+        how = f"AI guess ({loc.source}), confidence {best['prob']:.1%}."
     lines = [
         f"### 📍 {best['place'] or 'Unknown place'}",
         f"{how}  \n`{best['lat']:.5f}, {best['lon']:.5f}` · [Open in Google Maps]({gmaps})",
@@ -139,7 +146,12 @@ def build() -> gr.Blocks:
 
 if __name__ == "__main__":
     threading.Thread(target=_warm_up, daemon=True).start()
+    # DEMO_SHARE=1 asks Gradio for a temporary public https link (used by the
+    # Colab notebook); DEMO_PASSWORD puts a login in front of the page.
+    password = os.environ.get("DEMO_PASSWORD")
     build().queue(max_size=8).launch(
         server_name=os.environ.get("HOST", "0.0.0.0"),
         server_port=int(os.environ.get("PORT", "7860")),
+        share=os.environ.get("DEMO_SHARE") == "1",
+        auth=("me", password) if password else None,
     )
