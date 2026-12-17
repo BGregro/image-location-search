@@ -46,18 +46,30 @@ class GeoCLIPLocator:
             self._scale = self.model.logit_scale.exp()
 
     @torch.no_grad()
-    def predict(self, images: list[Image.Image], top_k: int = 5) -> list[list[Guess]]:
-        """Predict top-k locations for a batch of PIL images."""
+    def predict_raw(self, images: list[Image.Image], top_n: int = 1000):
+        """Top-n gallery indices and probabilities, plus the plain CLIP image features.
+
+        The CLIP features come for free (GeoCLIP computes them on the way) and
+        let a zero-shot country classifier reuse them.
+        """
         enc = self.model.image_encoder
         pixels = enc.preprocess_image([im.convert("RGB") for im in images]).to(self.device)
-        feats = F.normalize(enc(pixels), dim=1)
+        out = enc.CLIP.get_image_features(pixel_values=pixels)
+        clip_feats = out if isinstance(out, torch.Tensor) else out.pooler_output
+        feats = F.normalize(enc.mlp(clip_feats), dim=1)
         probs = (self._scale * feats @ self._loc_feats.t()).softmax(dim=-1)
-        top = probs.topk(top_k, dim=1)
-        out = []
-        for idx_row, p_row in zip(top.indices, top.values):
-            gps = self._gallery[idx_row].cpu().tolist()
-            out.append([Guess(lat, lon, float(p)) for (lat, lon), p in zip(gps, p_row)])
-        return out
+        top = probs.topk(top_n, dim=1)
+        return top.indices, top.values, clip_feats
+
+    def guesses(self, indices, probs) -> list[Guess]:
+        gps = self._gallery[torch.as_tensor(indices)].cpu().tolist()
+        return [Guess(lat, lon, float(p)) for (lat, lon), p in zip(gps, probs)]
+
+    @torch.no_grad()
+    def predict(self, images: list[Image.Image], top_k: int = 5) -> list[list[Guess]]:
+        """Predict top-k locations for a batch of PIL images."""
+        idx, p, _ = self.predict_raw(images, top_n=top_k)
+        return [self.guesses(i, pr) for i, pr in zip(idx, p)]
 
     def predict_path(self, path: str | Path, top_k: int = 5) -> list[Guess]:
         with Image.open(path) as im:

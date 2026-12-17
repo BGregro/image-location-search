@@ -6,7 +6,7 @@ import argparse
 import json
 from dataclasses import asdict
 
-from . import locate
+from . import DEFAULT_METHOD, METHODS, locate
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -15,10 +15,16 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("-k", "--top-k", type=int, default=5, help="number of guesses to show")
     ap.add_argument("--ignore-exif", action="store_true", help="skip GPS metadata, always use the model")
     ap.add_argument("--json", action="store_true", help="print JSON instead of text")
+    ap.add_argument(
+        "--method",
+        choices=METHODS,
+        default=DEFAULT_METHOD,
+        help=f"model: geoclip (baseline), clip or streetclip country reranking (default {DEFAULT_METHOD})",
+    )
     args = ap.parse_args(argv)
 
     for path in args.images:
-        loc = locate(path, top_k=args.top_k, use_exif=not args.ignore_exif)
+        loc = locate(path, top_k=args.top_k, use_exif=not args.ignore_exif, method=args.method)
         if args.json:
             d = asdict(loc)
             d["place"] = str(loc.place) if loc.place else None

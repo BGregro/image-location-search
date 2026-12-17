@@ -4,6 +4,7 @@ Reports median distance error, accuracy at street/city/region/country/continent
 distance thresholds, country hit rate, and the average GeoGuessr score.
 
     python scripts/evaluate.py --data data/osv5m_sample --out results/baseline
+    python scripts/evaluate.py --method streetclip --out results/country_rerank/streetclip
 
 EXIF is ignored here: OSV-5M photos have none, and we want to measure the model.
 """
@@ -22,6 +23,13 @@ from tqdm import tqdm
 
 from geolocate.geo import THRESHOLDS_KM, geoguessr_score, haversine_km
 from geolocate.model import GeoCLIPLocator
+from geolocate.rerank import CountryRerankedLocator
+
+METHODS = {
+    "geoclip": "GeoCLIP baseline",
+    "clip": "GeoCLIP + CLIP country reranking",
+    "streetclip": "GeoCLIP + StreetCLIP country reranking",
+}
 
 
 def summarize(df: pd.DataFrame) -> dict:
@@ -59,6 +67,7 @@ def main() -> None:
     ap.add_argument("--out", default="results/baseline")
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--method", choices=METHODS, default="geoclip", help="geoclip = baseline")
     args = ap.parse_args()
 
     import reverse_geocoder as rg
@@ -68,7 +77,7 @@ def main() -> None:
     if args.limit:
         labels = labels.head(args.limit)
 
-    locator = GeoCLIPLocator()
+    locator = GeoCLIPLocator() if args.method == "geoclip" else CountryRerankedLocator(args.method)
     rows = []
     t0 = time.time()
     for start in tqdm(range(0, len(labels), args.batch_size), desc="predicting"):
@@ -114,7 +123,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     df.to_csv(out / "predictions.csv", index=False)
     (out / "summary.json").write_text(json.dumps(s, indent=2))
-    md = to_markdown(s, "GeoCLIP baseline on OSV-5M test sample")
+    md = to_markdown(s, f"{METHODS[args.method]} on OSV-5M test sample")
     md += (
         f"\nMore confident half: median {s['by_confidence']['high_half_median_km']:,} km. "
         f"Less confident half: median {s['by_confidence']['low_half_median_km']:,} km.\n"
