@@ -60,7 +60,7 @@ print(loc.lat, loc.lon, loc.place, loc.map_url)
 
 ## Phone demo
 
-A web page where you upload a photo and see the guesses on a map. See [demo/README.md](demo/README.md) to run it locally or host it privately for free on Hugging Face.
+A web page where you upload a photo and see the guesses on a map. See [demo/README.md](demo/README.md) to run it on your computer and open it from your phone.
 
 ## Measure accuracy
 
