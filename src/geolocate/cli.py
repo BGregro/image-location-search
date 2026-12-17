@@ -1,0 +1,42 @@
+"""Command line: `geolocate photo.jpg [more.jpg ...]`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from dataclasses import asdict
+
+from . import locate
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description="Guess where a photo was taken.")
+    ap.add_argument("images", nargs="+", help="image files")
+    ap.add_argument("-k", "--top-k", type=int, default=5, help="number of guesses to show")
+    ap.add_argument("--ignore-exif", action="store_true", help="skip GPS metadata, always use the model")
+    ap.add_argument("--json", action="store_true", help="print JSON instead of text")
+    args = ap.parse_args(argv)
+
+    for path in args.images:
+        loc = locate(path, top_k=args.top_k, use_exif=not args.ignore_exif)
+        if args.json:
+            d = asdict(loc)
+            d["place"] = str(loc.place) if loc.place else None
+            d["map_url"] = loc.map_url
+            d["image"] = path
+            print(json.dumps(d, ensure_ascii=False))
+            continue
+        print(f"\n{path}")
+        how = "from photo GPS metadata" if loc.source == "exif" else f"model guess, confidence {loc.confidence:.1%}"
+        print(f"  {loc.lat:.5f}, {loc.lon:.5f}  ({how})")
+        if loc.place:
+            print(f"  Near: {loc.place}")
+        print(f"  Map:  {loc.map_url}")
+        if loc.alternatives:
+            print("  Other guesses:")
+            for i, a in enumerate(loc.alternatives, 2):
+                print(f"    {i}. {a['lat']:.4f}, {a['lon']:.4f}  {a['prob']:.1%}  {a.get('place', '')}")
+
+
+if __name__ == "__main__":
+    main()

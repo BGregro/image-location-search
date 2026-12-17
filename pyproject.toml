@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geolocate"
+version = "0.1.0"
+description = "Guess where a photo was taken (EXIF GPS + GeoCLIP baseline)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "geoclip>=1.3",
+    "torch>=2.0",
+    "Pillow>=10",
+    "reverse_geocoder>=1.5",
+    "pycountry>=22",
+]
+
+[project.optional-dependencies]
+eval = ["pandas>=2", "huggingface_hub>=0.20", "fsspec", "tqdm"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+geolocate = "geolocate.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
