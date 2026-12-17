@@ -48,6 +48,10 @@ loc = locate("photo.jpg")
 print(loc.lat, loc.lon, loc.place, loc.map_url)
 ```
 
+## Phone demo
+
+A web page where you upload a photo and see the guesses on a map. See [demo/README.md](demo/README.md) to run it locally or host it privately for free on Hugging Face.
+
 ## Measure accuracy
 
 We test on [OSV-5M](https://huggingface.co/datasets/osv5m/osv5m), 5 million street-level photos with known GPS from Mapillary. Its test set is 210K images; we take a fixed random sample of 500 (seed 0).
