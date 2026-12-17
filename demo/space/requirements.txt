@@ -1,0 +1,6 @@
+# CPU-only PyTorch: Spaces on free hardware have no GPU, and this build is ~5 GB smaller.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+# The geolocator itself. The deploy workflow replaces @main with the exact
+# commit it deploys, so every push to main rebuilds the Space with that code.
+geolocate @ git+https://github.com/BGregro/image-location-search@main
