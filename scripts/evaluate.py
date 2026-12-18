@@ -31,6 +31,7 @@ from geolocate.router import AutoLocator
 
 METHODS = {
     "auto": "Auto: street-photo lookup or GeoCLIP + StreetCLIP, chosen per photo",
+    "clues": "Auto + clue reading (local Qwen3.5 VLM country prior)",
     "retrieval": "Chipoint v2 similar-photo lookup (SigLIP2 so400m + giant)",
     "geoclip": "GeoCLIP baseline",
     "clip": "GeoCLIP + CLIP country reranking",
@@ -86,6 +87,8 @@ def main() -> None:
 
     if args.method == "auto":
         locator = AutoLocator()
+    elif args.method == "clues":
+        locator = AutoLocator(clues=True)
     elif args.method == "retrieval":
         locator = RetrievalLocator()
     elif args.method == "geoclip":
