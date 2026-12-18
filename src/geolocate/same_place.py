@@ -238,7 +238,7 @@ class SamePlaceLocator:
 def describe(paths, evidence, s: FuseSettings, top_k: int = 5, geocode: bool = True) -> SamePlaceGuess:
     """Fuse and turn the result into a SamePlaceGuess with per-photo agreement."""
     must = np.concatenate([np.full(len(e.weight), e.method == "exif") for e in evidence])
-    points, score, sup, picks = fuse(evidence, s, top_k, must if must.any() else None)
+    points, _, sup, picks = fuse(evidence, s, top_k, must if must.any() else None)
     best = picks[0][0]
     photos = []
     for p, e, row in zip(paths, evidence, sup):
