@@ -1,0 +1,190 @@
+{
+  "settings": {
+    "pool": {
+      "radius_km": 10.0,
+      "broad_km": 1000.0,
+      "broad_weight": 1.0,
+      "floor": 0.001
+    },
+    "combine": {
+      "radius_km": 25.0,
+      "broad_km": 250.0,
+      "broad_weight": 0.1,
+      "floor": 0.001
+    }
+  },
+  "test": {
+    "one photo, 1 photo": {
+      "median_km": 173.2,
+      "geoguessr": 3574,
+      "within_1km": 0.0,
+      "within_25km": 0.245,
+      "within_200km": 0.525,
+      "country": 0.74
+    },
+    "most confident, 2 photos": {
+      "median_km": 153.6,
+      "geoguessr": 3678,
+      "within_1km": 0.0,
+      "within_25km": 0.28,
+      "within_200km": 0.54,
+      "country": 0.775
+    },
+    "pool, 2 photos": {
+      "median_km": 146.9,
+      "geoguessr": 3730,
+      "within_1km": 0.0,
+      "within_25km": 0.285,
+      "within_200km": 0.545,
+      "country": 0.78
+    },
+    "combine, 2 photos": {
+      "median_km": 165.0,
+      "geoguessr": 3668,
+      "within_1km": 0.0,
+      "within_25km": 0.265,
+      "within_200km": 0.535,
+      "country": 0.775
+    },
+    "most confident, 3 photos": {
+      "median_km": 141.9,
+      "geoguessr": 3721,
+      "within_1km": 0.0,
+      "within_25km": 0.27,
+      "within_200km": 0.545,
+      "country": 0.77
+    },
+    "pool, 3 photos": {
+      "median_km": 136.3,
+      "geoguessr": 3751,
+      "within_1km": 0.0,
+      "within_25km": 0.275,
+      "within_200km": 0.545,
+      "country": 0.785
+    },
+    "combine, 3 photos": {
+      "median_km": 134.4,
+      "geoguessr": 3738,
+      "within_1km": 0.0,
+      "within_25km": 0.26,
+      "within_200km": 0.545,
+      "country": 0.77
+    },
+    "most confident, 5 photos": {
+      "median_km": 110.0,
+      "geoguessr": 3821,
+      "within_1km": 0.0,
+      "within_25km": 0.3,
+      "within_200km": 0.58,
+      "country": 0.8
+    },
+    "pool, 5 photos": {
+      "median_km": 111.5,
+      "geoguessr": 3797,
+      "within_1km": 0.0,
+      "within_25km": 0.3,
+      "within_200km": 0.57,
+      "country": 0.785
+    },
+    "combine, 5 photos": {
+      "median_km": 126.3,
+      "geoguessr": 3832,
+      "within_1km": 0.0,
+      "within_25km": 0.265,
+      "within_200km": 0.555,
+      "country": 0.79
+    }
+  },
+  "stranger": {
+    "most confident, 3 photos": {
+      "median_km": 543.9,
+      "geoguessr": 2668,
+      "within_1km": 0.0,
+      "within_25km": 0.225,
+      "within_200km": 0.415,
+      "country": 0.535
+    },
+    "pool, 3 photos": {
+      "median_km": 167.2,
+      "geoguessr": 3573,
+      "within_1km": 0.0,
+      "within_25km": 0.28,
+      "within_200km": 0.525,
+      "country": 0.745
+    },
+    "combine, 3 photos": {
+      "median_km": 165.0,
+      "geoguessr": 3677,
+      "within_1km": 0.0,
+      "within_25km": 0.26,
+      "within_200km": 0.535,
+      "country": 0.775
+    },
+    "most confident, 5 photos": {
+      "median_km": 224.5,
+      "geoguessr": 3011,
+      "within_1km": 0.0,
+      "within_25km": 0.25,
+      "within_200km": 0.49,
+      "country": 0.6
+    },
+    "pool, 5 photos": {
+      "median_km": 121.2,
+      "geoguessr": 3802,
+      "within_1km": 0.0,
+      "within_25km": 0.295,
+      "within_200km": 0.565,
+      "country": 0.79
+    },
+    "combine, 5 photos": {
+      "median_km": 125.2,
+      "geoguessr": 3831,
+      "within_1km": 0.0,
+      "within_25km": 0.26,
+      "within_200km": 0.555,
+      "country": 0.795
+    }
+  },
+  "gain_vs_one_photo_95ci": {
+    "most confident, 2 photos": [
+      -46,
+      259
+    ],
+    "most confident, 3 photos": [
+      -13,
+      319
+    ],
+    "most confident, 5 photos": [
+      63,
+      434
+    ],
+    "pool, 2 photos": [
+      17,
+      302
+    ],
+    "pool, 3 photos": [
+      19,
+      341
+    ],
+    "pool, 5 photos": [
+      51,
+      400
+    ],
+    "combine, 2 photos": [
+      -33,
+      220
+    ],
+    "combine, 3 photos": [
+      11,
+      321
+    ],
+    "combine, 5 photos": [
+      69,
+      442
+    ]
+  },
+  "places": {
+    "tune": 100,
+    "test": 200
+  }
+}

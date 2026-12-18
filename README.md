@@ -69,6 +69,27 @@ loc = locate("photo.jpg")
 print(loc.lat, loc.lon, loc.place, loc.map_url)
 ```
 
+## Several photos of the same place
+
+If you have several photos you know were taken at the same place, give them all at once. Each photo's possible locations are combined, so places that fit **all** photos win over places that only fit one:
+
+```bash
+geolocate-place photo1.jpg photo2.jpg photo3.jpg
+geolocate-place folder_of_photos/
+geolocate-place folder_of_photos/ --json
+```
+
+It prints one combined guess, then how well each photo fits it. A photo that points somewhere else entirely (wrong place, or a close-up the model can't read) is marked "doesn't fit" and has little say, so one odd photo doesn't drag the guess away. If any photo has GPS metadata, that position is used and the other photos are checked against it. From Python: `from geolocate.same_place import locate_same_place`.
+
+On 200 test places with 5 photos each (OSV-5M, see [results/same_place/](results/same_place/README.md)):
+
+| Photos per place | Avg GeoGuessr score | Median error | Correct country |
+|---|---|---|---|
+| 1 (normal `geolocate`) | 3,574 | 173 km | 74.0% |
+| 3, combined | 3,738 | 134 km | 77.0% |
+| 5, combined | **3,832** | **126 km** | **79.0%** |
+| 5, one of them from a different place | 3,831 | 125 km | 79.5% |
+
 ## Phone demo
 
 A web page where you upload a photo and see the guesses on a map. See [demo/README.md](demo/README.md) to run it on your computer and open it from your phone.
