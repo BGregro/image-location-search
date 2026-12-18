@@ -48,9 +48,9 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".h
 @dataclass(frozen=True)
 class FuseSettings:
     radius_km: float = 25.0  # candidate points this close count as the same place
-    broad_km: float = 500.0  # distance scale of the slow-decaying "same region" share
+    broad_km: float = 250.0  # distance scale of the slow-decaying "same region" share
     broad_weight: float = 0.1  # how much the region-level share counts vs the 25 km one
-    floor: float = 0.01  # below this support, a photo stops having a say (outlier safety)
+    floor: float = 0.001  # below this support, a photo stops having a say (outlier safety)
 
 
 DEFAULT_SETTINGS = FuseSettings()
@@ -140,7 +140,8 @@ def fuse(evidence: list[Evidence], s: FuseSettings = DEFAULT_SETTINGS, top_k: in
 
 
 def pick(points, score, radius_km, top_k, must=None, shortlist: int = 1000):
-    """Greedy distinct guesses. Confidence = share of exp(score) mass within radius_km.
+    """Greedy distinct guesses: the best-scoring point, then the best one at least
+    radius_km away, and so on. Confidence = share of exp(score) mass within radius_km.
 
     Only the `shortlist` best-scoring points (plus any `must` points) are
     considered, which keeps the distance matrix small with many photos.
@@ -155,9 +156,8 @@ def pick(points, score, radius_km, top_k, must=None, shortlist: int = 1000):
     allowed = alive if must is None else np.asarray(must, bool)[keep]
     out = []
     while (alive & allowed).any() and len(out) < top_k:
-        claim = near @ (m * alive)
-        i = int(np.argmax(np.where(alive & allowed, claim, -np.inf)))
-        out.append((int(keep[i]), float(claim[i] / mass.sum())))
+        i = int(np.argmax(np.where(alive & allowed, score[keep], -np.inf)))
+        out.append((int(keep[i]), float(near[i] @ (m * alive) / mass.sum())))
         alive &= ~near[i]
         allowed = alive  # alternatives may be anywhere
     return out
@@ -261,7 +261,10 @@ def describe(paths, evidence, s: FuseSettings, top_k: int = 5, geocode: bool = T
         confidence=picks[0][1],
         source="exif" if must.any() else "combined",
         photos=photos,
-        alternatives=[{"lat": float(points[i, 0]), "lon": float(points[i, 1]), "prob": c} for i, c in picks[1:]],
+        alternatives=[
+            {"lat": float(points[i, 0]), "lon": float(points[i, 1]), "prob": c}
+            for i, c in sorted(picks[1:], key=lambda x: -x[1])
+        ],
     )
     if geocode:
         from .geo import reverse_geocode
@@ -324,7 +327,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"      alone it points to {ph.own_place or f'{ph.own_lat:.4f}, {ph.own_lon:.4f}'}, {ph.km_from_guess:,.0f} km away")
     odd = [Path(ph.image).name for ph in g.photos if ph.verdict == DOES_NOT_FIT]
     if odd and len(odd) < n:
-        print(f"\n  Didn't fit, so they had little say: {', '.join(odd)}. Are they really from the same place?")
+        print(f"\n  Didn't fit the others, so they had little say: {', '.join(odd)}.")
+        print("  Either they are from somewhere else, or the model misread them.")
 
 
 if __name__ == "__main__":

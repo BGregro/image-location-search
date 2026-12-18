@@ -17,7 +17,8 @@ Ways to combine k photos that are compared:
 
 Settings for pool and combine are chosen on the "tune" places, then reported on
 the "test" places. A stress test swaps photo k for a photo of another place,
-to see how much one wrong photo hurts.
+to see how much one wrong photo hurts. Tuning counts both the normal and the
+stress test, so the settings don't trade away safety for a few points.
 """
 
 from __future__ import annotations
@@ -74,14 +75,14 @@ def load(data: Path):
     return labels, evidence, np.array(own)
 
 
-def groups(labels: pd.DataFrame, split: str, stranger: bool):
-    """[(photo rows in order, truth row)] per place. stranger: last photo comes from the next place."""
+def groups(labels: pd.DataFrame, split: str, stranger: int = 0):
+    """Photo rows per place, in order. stranger=k: photo k comes from the next place instead."""
     places = [g.sort_values("photo").index.to_numpy() for _, g in labels[labels.split == split].groupby("place")]
     out = []
     for j, rows in enumerate(places):
         rows = rows.copy()
         if stranger:
-            rows[-1] = places[(j + 1) % len(places)][0]
+            rows[stranger - 1] = places[(j + 1) % len(places)][0]
         out.append(rows)
     return out
 
@@ -150,21 +151,28 @@ def main() -> None:
     labels, evidence, own = load(Path(args.data))
     lat_lon = labels[["latitude", "longitude"]].to_numpy()
 
-    def setup(split, stranger=False):
+    def setup(split, stranger=0):
         rl = groups(labels, split, stranger)
         truth = np.array([lat_lon[r[0]] for r in rl])
         country = labels.country.to_numpy()[[r[0] for r in rl]]
         return rl, [Place(r, evidence) for r in rl], truth, country
 
-    # 1. Tune on the tune places: mean GeoGuessr score over k = 2, 3, 5.
-    rl, places, truth, _ = setup("tune")
+    # 1. Tune on the tune places: mean GeoGuessr score over k = 2, 3, 5, plus
+    #    k = 3, 5 with one stranger photo (real photo sets may contain one).
+    tune_sets = [(*setup("tune")[:3], KS[1:])] + [(*setup("tune", stranger=k)[:3], [k]) for k in KS[2:]]
     best, tuning = {}, []
     for how in ("pool", "combine"):
         for vals in itertools.product(*GRID.values()):
             s = FuseSettings(**dict(zip(GRID, vals)))
             if how == "pool" and s.floor != GRID["floor"][0]:
                 continue  # floor has no effect on pool
-            sc = np.mean([geoguessr_score(x) for k in KS[1:] for x in errors(run(places, truth, own, rl, k, how, s), truth)])
+            sc = np.mean(
+                [
+                    np.mean([geoguessr_score(x) for x in errors(run(places, truth, own, rl, k, how, s), truth)])
+                    for rl, places, truth, ks in tune_sets
+                    for k in ks
+                ]
+            )
             tuning.append({"how": how, **s.__dict__, "geoguessr": round(float(sc), 1)})
             if sc > best.get(how, (-1, None))[0]:
                 best[how] = (sc, s)
@@ -173,13 +181,13 @@ def main() -> None:
     # 2. Report on test places, plus the one-stranger stress test.
     report = {"settings": {h: b[1].__dict__ for h, b in best.items()}, "test": {}, "stranger": {}}
     scores = {}
-    for name, stranger in (("test", False), ("stranger", True)):
-        rl, places, truth, country = setup("test", stranger)
+    for name in ("test", "stranger"):
         for k in KS:
+            if name == "stranger" and k < 3:
+                continue  # with 1 or 2 photos there is no majority to outvote a stranger
+            rl, places, truth, country = setup("test", stranger=k if name == "stranger" else 0)
             for how in ("one photo", "most confident", "pool", "combine"):
-                if k == 1 and how != "one photo":
-                    continue
-                if stranger and k == 1:
+                if (k == 1) != (how == "one photo"):
                     continue
                 g = run(places, truth, own, rl, k, how, best.get(how, (0, DEFAULT_SETTINGS))[1])
                 report[name][f"{how}, {k} photo{'s' * (k > 1)}"] = metrics(g, truth, country)
@@ -202,7 +210,7 @@ def main() -> None:
         "| Photos used | GeoGuessr avg | Median error | Within 1 km | Within 25 km | Within 200 km | Correct country |",
         "|---|---|---|---|---|---|---|",
     ]
-    for name, title in (("test", ""), ("stranger", "**Last photo swapped for a photo of a different place:**")):
+    for name, title in (("test", ""), ("stranger", "**One of the photos is from a different place:**")):
         if title:
             lines += [f"| {title} | | | | | | |"]
         for key, m in report[name].items():
