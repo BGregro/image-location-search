@@ -1,4 +1,4 @@
-"""Guess where a photo was taken: EXIF GPS first, then the GeoCLIP model."""
+"""Guess where a photo was taken: EXIF GPS first, then an AI model."""
 
 from __future__ import annotations
 
@@ -25,18 +25,30 @@ class Location:
         return map_link(self.lat, self.lon)
 
 
+# "auto": per photo, use "retrieval" for street-level photos and "streetclip"
+#   for everyday photos (see router.py). Best overall.
+# "retrieval": look up the most similar of 4.9M street photos with known
+#   positions (Chipoint v2 gallery, see retrieval.py). Best by far.
 # "geoclip": GeoCLIP alone (the baseline).
 # "clip" / "streetclip": GeoCLIP reranked by a zero-shot country classifier
-# (see rerank.py). Results for each are in results/.
-METHODS = ("geoclip", "clip", "streetclip")
-DEFAULT_METHOD = "streetclip"
+#   (see rerank.py). Results for each are in results/.
+METHODS = ("auto", "retrieval", "geoclip", "clip", "streetclip")
+DEFAULT_METHOD = "auto"
 
 _locators: dict = {}
 
 
 def _get_locator(method: str):
     if method not in _locators:
-        if method == "geoclip":
+        if method == "auto":
+            from .router import AutoLocator
+
+            _locators[method] = AutoLocator()
+        elif method == "retrieval":
+            from .retrieval import RetrievalLocator
+
+            _locators[method] = RetrievalLocator()
+        elif method == "geoclip":
             from .model import GeoCLIPLocator
 
             _locators[method] = GeoCLIPLocator()
@@ -63,7 +75,7 @@ def locate(
         loc = Location(
             best.lat,
             best.lon,
-            source=method,
+            source=best.method or method,
             confidence=best.prob,
             alternatives=[{"lat": g.lat, "lon": g.lon, "prob": g.prob} for g in guesses[1:]],
         )

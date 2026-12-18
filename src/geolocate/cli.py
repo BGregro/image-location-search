@@ -19,7 +19,7 @@ def main(argv: list[str] | None = None) -> None:
         "--method",
         choices=METHODS,
         default=DEFAULT_METHOD,
-        help=f"model: geoclip (baseline), clip or streetclip country reranking (default {DEFAULT_METHOD})",
+        help=f"model: auto (picks per photo), retrieval (street-photo lookup), geoclip (baseline), clip or streetclip country reranking (default {DEFAULT_METHOD})",
     )
     args = ap.parse_args(argv)
 

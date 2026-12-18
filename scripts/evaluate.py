@@ -5,6 +5,8 @@ distance thresholds, country hit rate, and the average GeoGuessr score.
 
     python scripts/evaluate.py --data data/osv5m_sample --out results/baseline
     python scripts/evaluate.py --method streetclip --out results/country_rerank/streetclip
+    python scripts/evaluate.py --method retrieval --out results/retrieval
+    python scripts/evaluate.py --data data/im2gps --name "Im2GPS (everyday photos)" --method retrieval --out results/im2gps/retrieval
 
 EXIF is ignored here: OSV-5M photos have none, and we want to measure the model.
 """
@@ -24,8 +26,12 @@ from tqdm import tqdm
 from geolocate.geo import THRESHOLDS_KM, geoguessr_score, haversine_km
 from geolocate.model import GeoCLIPLocator
 from geolocate.rerank import CountryRerankedLocator
+from geolocate.retrieval import RetrievalLocator
+from geolocate.router import AutoLocator
 
 METHODS = {
+    "auto": "Auto: street-photo lookup or GeoCLIP + StreetCLIP, chosen per photo",
+    "retrieval": "Chipoint v2 similar-photo lookup (SigLIP2 so400m + giant)",
     "geoclip": "GeoCLIP baseline",
     "clip": "GeoCLIP + CLIP country reranking",
     "streetclip": "GeoCLIP + StreetCLIP country reranking",
@@ -64,6 +70,7 @@ def to_markdown(s: dict, title: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="data/osv5m_sample")
+    ap.add_argument("--name", default="OSV-5M test sample", help="dataset name for the report title")
     ap.add_argument("--out", default="results/baseline")
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--limit", type=int, default=None)
@@ -77,7 +84,14 @@ def main() -> None:
     if args.limit:
         labels = labels.head(args.limit)
 
-    locator = GeoCLIPLocator() if args.method == "geoclip" else CountryRerankedLocator(args.method)
+    if args.method == "auto":
+        locator = AutoLocator()
+    elif args.method == "retrieval":
+        locator = RetrievalLocator()
+    elif args.method == "geoclip":
+        locator = GeoCLIPLocator()
+    else:
+        locator = CountryRerankedLocator(args.method)
     rows = []
     t0 = time.time()
     for start in tqdm(range(0, len(labels), args.batch_size), desc="predicting"):
@@ -100,6 +114,7 @@ def main() -> None:
                     "error_km": dists[0],
                     "top5_best_km": min(dists),
                     "geoguessr": geoguessr_score(dists[0]),
+                    "method": guesses[0].method or args.method,
                 }
             )
     elapsed = time.time() - t0
@@ -123,7 +138,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     df.to_csv(out / "predictions.csv", index=False)
     (out / "summary.json").write_text(json.dumps(s, indent=2))
-    md = to_markdown(s, f"{METHODS[args.method]} on OSV-5M test sample")
+    md = to_markdown(s, f"{METHODS[args.method]} on {args.name}")
     md += (
         f"\nMore confident half: median {s['by_confidence']['high_half_median_km']:,} km. "
         f"Less confident half: median {s['by_confidence']['low_half_median_km']:,} km.\n"
