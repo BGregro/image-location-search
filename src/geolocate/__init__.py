@@ -19,6 +19,8 @@ class Location:
     confidence: float | None  # model probability of the top guess; None for EXIF
     place: Place | None = None
     alternatives: list[dict] = field(default_factory=list)
+    clues: str | None = None  # what the clue reader saw (method "clues" only)
+    clue_countries: list[tuple[str, float]] = field(default_factory=list)  # its top countries
 
     @property
     def map_url(self) -> str:
@@ -29,10 +31,13 @@ class Location:
 #   for everyday photos (see router.py). Best overall.
 # "retrieval": look up the most similar of 4.9M street photos with known
 #   positions (Chipoint v2 gallery, see retrieval.py). Best by far.
+# "clues": "auto", plus a local vision-language model that reads GeoGuessr-style
+#   clues (text, signs, road lines, poles, plants...) into a country prior that
+#   reorders the guesses (see clues.py). Slower (~25 s/photo on CPU).
 # "geoclip": GeoCLIP alone (the baseline).
 # "clip" / "streetclip": GeoCLIP reranked by a zero-shot country classifier
 #   (see rerank.py). Results for each are in results/.
-METHODS = ("auto", "retrieval", "geoclip", "clip", "streetclip")
+METHODS = ("auto", "clues", "retrieval", "geoclip", "clip", "streetclip")
 DEFAULT_METHOD = "auto"
 
 _locators: dict = {}
@@ -44,6 +49,10 @@ def _get_locator(method: str):
             from .router import AutoLocator
 
             _locators[method] = AutoLocator()
+        elif method == "clues":
+            from .router import AutoLocator
+
+            _locators[method] = AutoLocator(clues=True)
         elif method == "retrieval":
             from .retrieval import RetrievalLocator
 
@@ -70,7 +79,8 @@ def locate(
     if use_exif and (gps := read_gps(path)):
         loc = Location(gps[0], gps[1], source="exif", confidence=None)
     else:
-        guesses = _get_locator(method).predict_path(path, top_k=top_k)
+        locator = _get_locator(method)
+        guesses = locator.predict_path(path, top_k=top_k)
         best = guesses[0]
         loc = Location(
             best.lat,
@@ -79,6 +89,8 @@ def locate(
             confidence=best.prob,
             alternatives=[{"lat": g.lat, "lon": g.lon, "prob": g.prob} for g in guesses[1:]],
         )
+        if readings := getattr(locator, "last_readings", None):
+            loc.clues, loc.clue_countries = readings[0].clues, readings[0].top
     if geocode:
         loc.place = reverse_geocode(loc.lat, loc.lon)
         for alt in loc.alternatives:

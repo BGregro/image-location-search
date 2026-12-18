@@ -61,14 +61,24 @@ def pairwise_km(latlon: np.ndarray) -> np.ndarray:
     return 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
 
 
-def vote(latlon: np.ndarray, sims: np.ndarray, top_k: int = 5, s: VoteSettings = VoteSettings()):
+def vote(
+    latlon: np.ndarray,
+    sims: np.ndarray,
+    top_k: int = 5,
+    s: VoteSettings = VoteSettings(),
+    multiplier: np.ndarray | None = None,
+):
     """Turn one photo's nearest neighbours into ranked, distinct guesses.
 
     latlon: (K, 2) positions of the neighbours; sims: (K,) their similarities.
+    multiplier: optional (K,) extra weight per neighbour, e.g. from the clue
+    reader's country prior (clues.py).
     Returns [(neighbour index, share of total weight)], best first. Each later
     guess is at least `radius_km` from the earlier ones.
     """
     w = np.exp((sims - sims.max()) / s.temperature)
+    if multiplier is not None:
+        w = w * multiplier
     near = (pairwise_km(latlon) < s.radius_km).astype(np.float64)
     alive = np.ones(len(w), dtype=bool)
     out = []
@@ -153,17 +163,19 @@ class RetrievalLocator:
             idx = torch.gather(torch.cat(best_i, 1), 1, j)
         return idx.numpy(), v.numpy()
 
-    def predict(self, images, top_k: int = 5, queries=None):
+    def predict(self, images, top_k: int = 5, queries=None, multipliers=None):
+        """multipliers: optional function (photo number, (K, 2) neighbour positions) -> (K,) weights."""
         from .model import Guess
 
         idx, sims = self.search(queries if queries is not None else self.embed(images))
         results = []
-        for row_idx, row_sims in zip(idx, sims):
+        for n, (row_idx, row_sims) in enumerate(zip(idx, sims)):
             cand = self.coords[row_idx]
+            m = multipliers(n, cand) if multipliers else None
             results.append(
                 [
                     Guess(float(cand[i, 0]), float(cand[i, 1]), share, method="retrieval")
-                    for i, share in vote(cand, row_sims, top_k, self.settings)
+                    for i, share in vote(cand, row_sims, top_k, self.settings, m)
                 ]
             )
         return results

@@ -7,6 +7,7 @@ import json
 from dataclasses import asdict
 
 from . import DEFAULT_METHOD, METHODS, locate
+from .geo import country_name
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -19,7 +20,7 @@ def main(argv: list[str] | None = None) -> None:
         "--method",
         choices=METHODS,
         default=DEFAULT_METHOD,
-        help=f"model: auto (picks per photo), retrieval (street-photo lookup), geoclip (baseline), clip or streetclip country reranking (default {DEFAULT_METHOD})",
+        help=f"model: auto (picks per photo), clues (auto + reads GeoGuessr-style clues with a local AI, slower), retrieval (street-photo lookup), geoclip (baseline), clip or streetclip country reranking (default {DEFAULT_METHOD})",
     )
     args = ap.parse_args(argv)
 
@@ -38,6 +39,12 @@ def main(argv: list[str] | None = None) -> None:
         if loc.place:
             print(f"  Near: {loc.place}")
         print(f"  Map:  {loc.map_url}")
+        if loc.clues:
+            print("  Clues the AI read:")
+            for line in loc.clues.splitlines():
+                print(f"    {line.strip()}")
+            top = ", ".join(f"{country_name(c)} {p:.0%}" for c, p in loc.clue_countries[:3])
+            print(f"  Countries the clues point to: {top}")
         if loc.alternatives:
             print("  Other guesses:")
             for i, a in enumerate(loc.alternatives, 2):

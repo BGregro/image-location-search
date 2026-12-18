@@ -48,12 +48,16 @@ def rerank(
     country_p: np.ndarray,
     cc_idx: np.ndarray,
     w: RerankWeights,
+    clue_p: np.ndarray | None = None,
+    clue_weight: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Reorder one photo's candidates. Returns (gallery indices, new probabilities), best first.
 
     top_idx, top_p: GeoCLIP's top-n gallery indices and probabilities.
     country_p:      country classifier probabilities (one per country column).
     cc_idx:         for every gallery point, its country column.
+    clue_p:         optional country prior from the clue reader (clues.py),
+                    one per country column, added with weight `clue_weight`.
     """
     top_idx, top_p = top_idx[: w.top_n], top_p[: w.top_n]
     cols = cc_idx[top_idx]
@@ -63,6 +67,8 @@ def rerank(
         score = score + w.country_mass_weight * np.log(mass[cols] + EPS)
     if w.country_weight:
         score = score + w.country_weight * np.log(country_p[cols] + EPS)
+    if clue_p is not None and clue_weight:
+        score = score + clue_weight * np.log(clue_p[cols] + EPS)
     order = np.argsort(-score, kind="stable")
     s = score[order]
     probs = np.exp(s - s.max())
@@ -99,11 +105,13 @@ class CountryRerankedLocator:
             cp = self.country.predict(images)
         return idx.cpu().numpy(), p.cpu().numpy(), cp.cpu().numpy()
 
-    def predict(self, images, top_k: int = 5):
+    def predict(self, images, top_k: int = 5, clue_ps=None, clue_weight: float = 0.0):
+        """clue_ps: optional per-photo country priors over self.country.codes (see clues.py)."""
         idx, p, cp = self.predict_raw(images)
         out = []
-        for i, pr, c in zip(idx, p, cp):
-            new_idx, new_p = rerank(i, pr, c, self.cc_idx, self.weights)
+        for n, (i, pr, c) in enumerate(zip(idx, p, cp)):
+            clue_p = clue_ps[n] if clue_ps is not None else None
+            new_idx, new_p = rerank(i, pr, c, self.cc_idx, self.weights, clue_p, clue_weight)
             out.append(self.geo.guesses(new_idx[:top_k], new_p[:top_k]))
         return out
 
