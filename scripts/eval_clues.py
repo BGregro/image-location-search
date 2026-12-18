@@ -36,11 +36,11 @@ WEIGHTS = [0, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3]
 SMOOTH = [0.02, 0.1, 0.3]
 
 
-def load(data: Path):
+def load(data: Path, clues_file: str = "clues.jsonl"):
     labels = pd.read_csv(data / "labels.csv", dtype={"id": str})
     cand = dict(np.load(data / "auto_candidates.npz", allow_pickle=False))
     clues = {}
-    for line in (data / "clues.jsonl").read_text().splitlines():
+    for line in (data / clues_file).read_text().splitlines():
         if line.strip():
             r = json.loads(line)
             clues[r["id"]] = r
@@ -115,14 +115,20 @@ def main() -> None:
     ap.add_argument("--prior", choices=["clues", "direct"], default="clues")
     ap.add_argument("--out", default="results/clues")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--clues-file", default="clues.jsonl", help="e.g. clues_Qwen3.5-4B.jsonl")
+    ap.add_argument("--only-ids-from", default=None, help="restrict to photos also in this clues file (fair model comparison)")
     args = ap.parse_args()
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     report = {}
-    md = [f"# Clue reading: does it help? (prior: {args.prior})", ""]
+    md = [f"# Clue reading: does it help? (prior: {args.prior}, {args.clues_file})", ""]
     for d in map(Path, args.data):
-        labels, cand, rows, clues = load(d)
+        labels, cand, rows, clues = load(d, args.clues_file)
+        if args.only_ids_from:
+            other = {json.loads(x)["id"] for x in (d / args.only_ids_from).read_text().splitlines() if x.strip()}
+            keep = [k for k, i in enumerate(labels.id) if i in other]
+            labels, rows = labels.iloc[keep].reset_index(drop=True), [rows[k] for k in keep]
         cand["_nn_cc"] = [country_codes(ll) if n in set(rows) else None for n, ll in enumerate(cand["nn_latlon"])]
         thr = float(cand["threshold"])
         kinds = ["street" if cand["street_p"][n] >= thr else "everyday" for n in rows]
@@ -153,6 +159,8 @@ def main() -> None:
         ws_all, _ = best_setting(labels, cand, rows, priors, kinds, "street")
         we_all, _ = best_setting(labels, cand, rows, priors, kinds, "everyday")
 
+        best_all = score(labels, cand, rows, priors, kinds, ws_all, we_all)
+
         diff = cv.geoguessr.to_numpy() - base.geoguessr.to_numpy()
         boot = np.random.default_rng(1).choice(diff, (2000, len(diff))).mean(1)
         s = {
@@ -163,6 +171,7 @@ def main() -> None:
             "clue_reader_top1_country_direct": round(float(np.mean(np.array(top_direct) == labels.country.to_numpy())), 3),
             "auto": summarize(base),
             "auto_plus_clues_cv": summarize(cv),
+            "auto_plus_clues_best_in_sample": summarize(best_all),
             "geoguessr_gain": round(float(diff.mean()), 1),
             "geoguessr_gain_95ci": [round(float(np.percentile(boot, 2.5)), 1), round(float(np.percentile(boot, 97.5)), 1)],
             "cv_chosen_weights": chosen,
@@ -171,7 +180,7 @@ def main() -> None:
         }
         report[d.name] = s
         cv.to_csv(out / f"{d.name}_{args.prior}_predictions.csv", index=False)
-        a, c = s["auto"], s["auto_plus_clues_cv"]
+        a, c, b = s["auto"], s["auto_plus_clues_cv"], s["auto_plus_clues_best_in_sample"]
         md += [
             f"## {d.name} ({s['images']} photos, {s['street_photos']} routed as street photos)",
             "",
@@ -179,6 +188,7 @@ def main() -> None:
             "|---|---|---|---|---|---|---|",
             f"| auto (current default) | {a['geoguessr_avg_score']:,} | {a['median_km']:,} | {a['country_match']:.1%} | {a['within_25km']:.1%} | {a['within_200km']:.1%} | {a['within_750km']:.1%} |",
             f"| auto + clues (2-fold CV) | {c['geoguessr_avg_score']:,} | {c['median_km']:,} | {c['country_match']:.1%} | {c['within_25km']:.1%} | {c['within_200km']:.1%} | {c['within_750km']:.1%} |",
+            f"| auto + clues, best weight picked on these same photos (optimistic) | {b['geoguessr_avg_score']:,} | {b['median_km']:,} | {b['country_match']:.1%} | {b['within_25km']:.1%} | {b['within_200km']:.1%} | {b['within_750km']:.1%} |",
             "",
             f"GeoGuessr gain per photo: {s['geoguessr_gain']:+} (95% bootstrap CI {s['geoguessr_gain_95ci'][0]:+} to {s['geoguessr_gain_95ci'][1]:+}).",
             f"Clue reader alone names the right country: {s['clue_reader_top1_country_with_clues']:.1%} after listing clues, "

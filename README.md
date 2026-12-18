@@ -12,6 +12,9 @@ Two test sets: **500 street-level photos** (OSV-5M) and **237 everyday photos** 
 | + StreetCLIP country reranking | 2,688 · 714 km | 3,991 · 86 km | 1.4 s/img |
 | Street-photo lookup (Chipoint v2 gallery) | 3,964 · 87 km | 3,392 · 217 km | 3 s/img |
 | **Auto: picks one of the two above per photo (default)** | **3,952 · 86 km** | **4,005 · 86 km** | 3-4 s/img |
+| Auto + clue reading (opt-in, `--method clues`) | +51 points on 184 of the photos* | same as auto | ~35 s/img |
+
+\* Measured on a 184-photo subset, see [Clue reading](#clue-reading-geoguessr-style-clues-with-a-local-ai).
 
 ## How it works
 
@@ -19,7 +22,8 @@ Two test sets: **500 street-level photos** (OSV-5M) and **237 everyday photos** 
 2. **Street photo or everyday photo?** A tiny classifier looks at the photo (99% right on photos it never saw, see `src/geolocate/router.py`) and picks one of two methods:
 3. **Street-level photos: look up similar photos.** [Chipoint v2](https://huggingface.co/chiikabu-labs/chipoint-2) publishes 4.9 million street photos with known GPS, each stored as a 512-number "fingerprint". We fingerprint the new photo with two Google SigLIP2 image models, find the most similar gallery photos, and let them vote: a tight cluster of matches beats one lucky match (`src/geolocate/retrieval.py`).
 4. **Everyday photos: GeoCLIP + StreetCLIP.** [GeoCLIP](https://github.com/VicenteVivan/geo-clip) (NeurIPS 2023) compares the photo with 100,000 places on Earth. [StreetCLIP](https://huggingface.co/geolocal/StreetCLIP) gives a second opinion on the country, and we re-rank GeoCLIP's top 1,000 guesses with it (`src/geolocate/rerank.py`).
-5. **Readable output.** The coordinates are turned into the nearest town, region and country (offline lookup, so photos never leave your machine), plus a Google Maps link.
+5. **Optional: read clues like a GeoGuessr player** (`--method clues`). A small vision-language AI running on your computer ([Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B), Apache-2.0) lists what it sees: text and language, sign shapes, road lines, driving side, poles, plates, plants, buildings. It then scores every country, and that gently reorders the street-photo matches (`src/geolocate/clues.py`). The clue list is printed, so you can check its reasoning yourself.
+6. **Readable output.** The coordinates are turned into the nearest town, region and country (offline lookup, so photos never leave your machine), plus a Google Maps link.
 
 ## Install
 
@@ -40,6 +44,7 @@ The first run downloads about **25 GB** from Hugging Face: the street-photo gall
 geolocate photo.jpg
 geolocate photo.jpg --top-k 5 --json
 geolocate photo.jpg --ignore-exif   # force the AI guess even if GPS is present
+geolocate photo.jpg --method clues      # auto + AI clue reading (~35 s/photo on CPU, +4.5 GB download)
 geolocate photo.jpg --method retrieval  # street-photo lookup only
 geolocate photo.jpg --method streetclip # GeoCLIP + StreetCLIP only (~4 GB download)
 geolocate photo.jpg --method geoclip    # baseline only (fastest)
@@ -163,10 +168,43 @@ Full output: [`results/retrieval/`](results/retrieval/), [`results/auto/`](resul
 - The lookup's confidence is meaningful (more confident half: 29 km median error, less confident half: 304 km). StreetCLIP's is not yet, so on everyday photos the confidence shown is still unreliable.
 - Small print: Im2GPS has only 237 photos, so its numbers move by about ±100 GeoGuessr points by chance.
 
+### Clue reading (GeoGuessr-style clues with a local AI)
+
+Can a vision-language model that reads clues (text, signs, road lines, poles, plants) beat or help the current `auto` method? We ran Qwen3.5-2B on every photo, turned its answer into a probability for each country, and used that to reorder `auto`'s candidates. The clue weight was picked with 2-fold cross-validation, so no reported photo influenced its own setting. Full output: [`results/clues/`](results/clues/).
+
+| | Street photos (184 of the 500)* | Everyday photos (237) |
+|---|---|---|
+| auto, GeoGuessr avg | 4,090 | 4,005 |
+| auto + clues, GeoGuessr avg | **4,141** (+51, 95% CI +2 to +123) | 3,971 (-34, 95% CI -89 to -2) |
+| auto, correct country | 82.6% | 76.8% |
+| auto + clues, correct country | 83.7% | 75.9% |
+| Clue reader alone, correct country | 36% | 60% |
+| Clue reader speed | ~34 s/photo | ~31 s/photo |
+
+\* The clue reader takes ~30 s per photo on 4 CPU cores, so we stopped the street run at 184 photos (all photos in the sample are random, so this is a fair subset). `auto` scores 4,090 on this subset vs 3,952 on all 500.
+
+**What this tells us**
+- The 2B model alone is far weaker than the photo lookup (36% vs 83% correct country on street photos). Most OSV-5M photos are rural roads with no readable text, where it mostly guesses.
+- Used as a light second opinion (weight 0.25) it still helps street photos a little: +51 points, and the gain is just above chance level.
+- On everyday photos it hurts slightly, so `--method clues` leaves everyday photos unchanged and only shows the clues.
+- Listing clues first barely beats asking for the country directly (36% vs 38% street, 60% vs 58% everyday): a model this small doesn't reason much from its own clues.
+- The bigger Qwen3.5-4B was no better on a 60-photo check (42% vs 43% correct country alone) and needs about twice the compute ([`results/clues/model_size_check.md`](results/clues/model_size_check.md)).
+- Because it is 10x slower for a small gain, `auto` stays the default. `--method clues` is useful when you want to see *why* (the printed clues) or to squeeze out a little more on street photos.
+
+Reproduce (needs the data from the commands above):
+
+```bash
+python scripts/cache_candidates.py --data data/osv5m_sample   # auto's raw candidates, ~1 h
+python scripts/cache_candidates.py --data data/im2gps
+python scripts/cache_clues.py --data data/osv5m_sample          # clue reader, ~30 s/photo, resumable
+python scripts/cache_clues.py --data data/im2gps
+python scripts/eval_clues.py --data data/osv5m_sample data/im2gps --out results/clues
+```
+
 ## Ideas for next steps
 
 - Use Chipoint's photo gallery (14.5M Flickr photos) for everyday photos too, if its image model can be identified (likely DINOv3, which needs accepting Meta's licence).
-- Read text and signs in the photo with a local vision-language model (e.g. Qwen3-VL via Ollama) to pin down country and city.
+- Clue reading with a bigger vision-language model on a GPU (Qwen3.5-9B or larger), and reading street names or shop names to search maps for the exact street.
 - Calibrate the StreetCLIP confidence so it means something on everyday photos.
 - A fast search index (e.g. FAISS) to cut the lookup from seconds to milliseconds.
 
@@ -180,6 +218,7 @@ src/geolocate/
   rerank.py    combine GeoCLIP guesses with the country classifier
   retrieval.py street-photo lookup in the Chipoint v2 gallery
   router.py    street photo or everyday photo? picks the method (router.npz = weights)
+  clues.py     GeoGuessr-style clue reading with a local vision-language model (Qwen3.5)
   geo.py       distances, GeoGuessr score, reverse geocoding, map links
   cli.py       the `geolocate` command
 scripts/
@@ -188,6 +227,7 @@ scripts/
   evaluate.py        score a method (--method auto | retrieval | streetclip | geoclip | clip)
   train_router.py    train the street/everyday classifier
   tune_rerank.py     choose reranking weights on a separate tuning sample
+  cache_candidates.py / cache_clues.py / eval_clues.py   measure clue reading
 tests/               unit tests (run with `pytest`)
 ```
 
@@ -198,5 +238,6 @@ tests/               unit tests (run with `pytest`)
 - OSV-5M: Astruc et al., CVPR 2024 (images CC-BY-SA, from Mapillary).
 - Chipoint v2: Chiikabu Labs, street-photo gallery and projection heads (MIT).
 - SigLIP2: Tschannen et al., 2025 (Apache-2.0).
+- Qwen3.5: Qwen team, Alibaba, 2026 (Apache-2.0).
 - Im2GPS: Hays & Efros, CVPR 2008; ground truth via GeoEstimation (Müller-Budack et al., ECCV 2018).
 - Reverse geocoding: GeoNames via `reverse_geocoder`.

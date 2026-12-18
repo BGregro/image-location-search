@@ -61,7 +61,7 @@ def main() -> None:
     arrays = {k: np.concatenate(v) for k, v in parts.items()}
     np.savez_compressed(
         out,
-        ids=labels.id.to_numpy(),
+        ids=labels.id.to_numpy().astype(str),
         **arrays,
         nn_latlon=auto.street.coords[arrays["nn_idx"]],
         codes=np.array(auto.everyday.country.codes),

@@ -32,16 +32,19 @@ def main() -> None:
     ap.add_argument("--data", default="data/osv5m_sample")
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--start", type=int, default=0, help="skip the first N photos (to run two copies in parallel)")
     args = ap.parse_args()
 
     data = Path(args.data)
-    out = data / "clues.jsonl"
+    # Non-default models write to their own file, e.g. clues_Qwen3.5-4B.jsonl.
+    out = data / ("clues.jsonl" if args.model == DEFAULT_MODEL else f"clues_{args.model.split('/')[-1]}.jsonl")
     done = set()
     if out.exists():
         done = {json.loads(line)["id"] for line in out.read_text().splitlines() if line.strip()}
     labels = pd.read_csv(data / "labels.csv", dtype={"id": str})
     if args.limit:
         labels = labels.head(args.limit)
+    labels = labels.iloc[args.start :]
     todo = [i for i in labels.id if i not in done]
     if not todo:
         return

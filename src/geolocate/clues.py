@@ -214,11 +214,12 @@ class ClueWeights:
     smooth: float = 0.1
 
 
-# Tuned on our test photos with 2-fold cross-validation (scripts/eval_clues.py).
-# Placeholder until tuned.
+# Picked by 2-fold cross-validation (scripts/eval_clues.py, results/clues/).
+# Street photos: a light touch helps (+51 GeoGuessr points on 184 OSV-5M photos).
+# Everyday photos: the clue prior hurt (-34 on 237 Im2GPS photos), so it is off.
 DEFAULT_CLUE_WEIGHTS = {
-    "street": ClueWeights(weight=1.0, smooth=0.1),
-    "everyday": ClueWeights(weight=1.0, smooth=0.1),
+    "street": ClueWeights(weight=0.25, smooth=0.02),
+    "everyday": ClueWeights(weight=0.0, smooth=0.1),
 }
 
 
