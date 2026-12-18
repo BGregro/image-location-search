@@ -14,7 +14,7 @@ python demo/app.py
 ```
 
 Open http://localhost:7860 on the computer. The first start downloads the
-models and the photo-lookup database (about 21 GB, one time), so it can take a
+models and the photo-lookup database (about 25 GB, one time), so it can take a
 while. After that a guess takes a few seconds on a normal computer.
 
 Short on disk space? `GEOLOCATE_METHOD=streetclip python demo/app.py` uses the

@@ -35,3 +35,12 @@ def test_shares_never_exceed_one_with_overlapping_clusters():
     guesses = vote(latlon, np.array([0.5, 0.5, 0.5]))
     assert guesses[0][0] == 1
     assert sum(share for _, share in guesses) <= 1 + 1e-9
+
+
+def test_router_weights_ship_with_package():
+    from geolocate.router import ROUTER_FILE, street_probability
+
+    r = np.load(ROUTER_FILE)
+    assert r["w"].shape == (1152,)  # SigLIP2 so400m feature size
+    p = street_probability(np.zeros((2, 1152), dtype=np.float32), r["w"], float(r["b"]))
+    assert ((0 < p) & (p < 1)).all()

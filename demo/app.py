@@ -25,7 +25,7 @@ from geolocate import DEFAULT_METHOD, locate  # noqa: E402
 
 TOP_K = 5
 VERSION = os.environ.get("GEOLOCATE_VERSION", "dev")
-# GEOLOCATE_METHOD=streetclip uses the older, smaller models (~4 GB instead of ~21 GB).
+# GEOLOCATE_METHOD=streetclip uses the older, smaller models (~4 GB instead of ~25 GB).
 METHOD = os.environ.get("GEOLOCATE_METHOD", DEFAULT_METHOD)
 
 

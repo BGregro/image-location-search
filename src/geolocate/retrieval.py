@@ -103,18 +103,34 @@ class RetrievalLocator:
             proc = AutoImageProcessor.from_pretrained(TOWERS[t])
             self.towers.append((model, proc, head, gallery))
 
-    def embed(self, images) -> list:
+    def pooled(self, images, tower: int = 0):
+        """Normalized SigLIP image features of one tower (before Chipoint's head)."""
         import torch
         import torch.nn.functional as F
 
-        out = []
+        model, proc, _, _ = self.towers[tower]
+        with torch.no_grad():
+            px = proc(images=[im.convert("RGB") for im in images], return_tensors="pt")["pixel_values"]
+            return F.normalize(model(pixel_values=px).pooler_output, dim=-1)
+
+    def embed(self, images, with_pooled: bool = False):
+        """Chipoint 512-d vectors, one tensor per tower.
+
+        with_pooled=True also returns the first tower's SigLIP features (used by the router).
+        """
+        import torch
+        import torch.nn.functional as F
+
+        out, pooled = [], None
         with torch.no_grad():
             for model, proc, head, _ in self.towers:
                 px = proc(images=[im.convert("RGB") for im in images], return_tensors="pt")["pixel_values"]
                 f = F.normalize(model(pixel_values=px).pooler_output, dim=-1)
+                if pooled is None:
+                    pooled = f
                 h = F.gelu(F.linear(f, head["net.0.weight"], head["net.0.bias"]))
                 out.append(F.normalize(F.linear(h, head["net.3.weight"], head["net.3.bias"]), dim=-1))
-        return out
+        return (out, pooled) if with_pooled else out
 
     def search(self, queries: list):
         """Top `pool` gallery rows per photo by similarity averaged over towers."""
@@ -137,15 +153,18 @@ class RetrievalLocator:
             idx = torch.gather(torch.cat(best_i, 1), 1, j)
         return idx.numpy(), v.numpy()
 
-    def predict(self, images, top_k: int = 5):
+    def predict(self, images, top_k: int = 5, queries=None):
         from .model import Guess
 
-        idx, sims = self.search(self.embed(images))
+        idx, sims = self.search(queries if queries is not None else self.embed(images))
         results = []
         for row_idx, row_sims in zip(idx, sims):
             cand = self.coords[row_idx]
             results.append(
-                [Guess(float(cand[i, 0]), float(cand[i, 1]), share) for i, share in vote(cand, row_sims, top_k, self.settings)]
+                [
+                    Guess(float(cand[i, 0]), float(cand[i, 1]), share, method="retrieval")
+                    for i, share in vote(cand, row_sims, top_k, self.settings)
+                ]
             )
         return results
 

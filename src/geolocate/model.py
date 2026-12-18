@@ -28,6 +28,7 @@ class Guess:
     lat: float
     lon: float
     prob: float
+    method: str | None = None  # which method made it, when that varies (see router.py)
 
 
 class GeoCLIPLocator:

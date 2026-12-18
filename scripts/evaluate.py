@@ -27,8 +27,10 @@ from geolocate.geo import THRESHOLDS_KM, geoguessr_score, haversine_km
 from geolocate.model import GeoCLIPLocator
 from geolocate.rerank import CountryRerankedLocator
 from geolocate.retrieval import RetrievalLocator
+from geolocate.router import AutoLocator
 
 METHODS = {
+    "auto": "Auto: street-photo lookup or GeoCLIP + StreetCLIP, chosen per photo",
     "retrieval": "Chipoint v2 similar-photo lookup (SigLIP2 so400m + giant)",
     "geoclip": "GeoCLIP baseline",
     "clip": "GeoCLIP + CLIP country reranking",
@@ -82,7 +84,9 @@ def main() -> None:
     if args.limit:
         labels = labels.head(args.limit)
 
-    if args.method == "retrieval":
+    if args.method == "auto":
+        locator = AutoLocator()
+    elif args.method == "retrieval":
         locator = RetrievalLocator()
     elif args.method == "geoclip":
         locator = GeoCLIPLocator()
@@ -110,6 +114,7 @@ def main() -> None:
                     "error_km": dists[0],
                     "top5_best_km": min(dists),
                     "geoguessr": geoguessr_score(dists[0]),
+                    "method": guesses[0].method or args.method,
                 }
             )
     elapsed = time.time() - t0

@@ -2,20 +2,24 @@
 
 Guess where a photo was taken, as accurately as possible. Inspired by GeoGuessr.
 
-It started as a simple baseline (GeoCLIP) and is improved step by step, each change measured on the same 500 test photos.
+It started as a simple baseline (GeoCLIP) and is improved step by step, each change measured on the same test photos.
 
-| Version | Median error | Avg GeoGuessr score | Correct country | Within 2500 km | Speed (CPU) |
-|---|---|---|---|---|---|
-| Baseline: GeoCLIP | 748 km | 2,579 | 49.2% | 75.0% | 0.43 s/img |
-| **+ StreetCLIP country reranking (default)** | **714 km** | **2,688** | **53.4%** | **79.0%** | 1.39 s/img |
-| + CLIP country reranking (tried, not used) | 829 km | 2,527 | 50.2% | 74.0% | 0.42 s/img |
+Two test sets: **500 street-level photos** (OSV-5M) and **237 everyday photos** (Im2GPS: landmarks, cities, nature, people). Average GeoGuessr score (max 5000) and median error:
+
+| Version | Street photos | Everyday photos | Speed (CPU) |
+|---|---|---|---|
+| Baseline: GeoCLIP | 2,579 · 748 km | 3,831 · 89 km | 0.4 s/img |
+| + StreetCLIP country reranking | 2,688 · 714 km | 3,991 · 86 km | 1.4 s/img |
+| Street-photo lookup (Chipoint v2 gallery) | 3,964 · 87 km | 3,392 · 217 km | 3 s/img |
+| **Auto: picks one of the two above per photo (default)** | **3,952 · 86 km** | **4,005 · 86 km** | 3-4 s/img |
 
 ## How it works
 
 1. **Photo GPS (EXIF).** Phones and cameras often save the exact GPS position inside the photo file. If it's there, we use it directly. It's exact, but most photos shared online have it removed.
-2. **AI guess (GeoCLIP).** Otherwise, [GeoCLIP](https://github.com/VicenteVivan/geo-clip) (NeurIPS 2023) looks at the image. It turns the photo into a vector with a CLIP vision model, compares it with vectors for 100,000 places on Earth, and returns the closest matches with a probability for each.
-3. **Second opinion on the country (StreetCLIP).** GeoCLIP often has the right answer among its top guesses but not first. [StreetCLIP](https://huggingface.co/geolocal/StreetCLIP), a CLIP model fine-tuned on street-view photos, scores every country ("A Street View photo in Japan."). We re-rank GeoCLIP's top 1,000 candidate points by combining GeoCLIP's probability for each point, GeoCLIP's total probability for that point's country, and StreetCLIP's probability for that country (see `src/geolocate/rerank.py`).
-4. **Readable output.** The coordinates are turned into the nearest town, region and country (offline lookup, so photos never leave your machine), plus a Google Maps link.
+2. **Street photo or everyday photo?** A tiny classifier looks at the photo (99% right on photos it never saw, see `src/geolocate/router.py`) and picks one of two methods:
+3. **Street-level photos: look up similar photos.** [Chipoint v2](https://huggingface.co/chiikabu-labs/chipoint-2) publishes 4.9 million street photos with known GPS, each stored as a 512-number "fingerprint". We fingerprint the new photo with two Google SigLIP2 image models, find the most similar gallery photos, and let them vote: a tight cluster of matches beats one lucky match (`src/geolocate/retrieval.py`).
+4. **Everyday photos: GeoCLIP + StreetCLIP.** [GeoCLIP](https://github.com/VicenteVivan/geo-clip) (NeurIPS 2023) compares the photo with 100,000 places on Earth. [StreetCLIP](https://huggingface.co/geolocal/StreetCLIP) gives a second opinion on the country, and we re-rank GeoCLIP's top 1,000 guesses with it (`src/geolocate/rerank.py`).
+5. **Readable output.** The coordinates are turned into the nearest town, region and country (offline lookup, so photos never leave your machine), plus a Google Maps link.
 
 ## Install
 
@@ -26,9 +30,9 @@ pip install -e ".[eval,dev]"
 
 On a CPU-only machine you can save ~5 GB by installing CPU PyTorch first:
 `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`.
-The first run downloads the CLIP backbone and StreetCLIP (~1.7 GB each) from Hugging Face.
+The first run downloads about **25 GB** from Hugging Face: the street-photo gallery (~10 GB), two SigLIP2 models (~11 GB), and GeoCLIP's CLIP backbone and StreetCLIP (~1.7 GB each). After that everything runs offline. `--method streetclip` needs only the last ~4 GB.
 
-**Licence note:** StreetCLIP is CC BY-NC 4.0 (non-commercial use only). For commercial use, run with `--method geoclip`.
+**Licence note:** StreetCLIP is CC BY-NC 4.0 (non-commercial use only). Chipoint v2 is MIT, SigLIP2 is Apache-2.0, and the gallery comes from OSV-5M (CC BY-SA). For commercial use, run with `--method retrieval` or `--method geoclip`.
 
 ## Use
 
@@ -36,7 +40,9 @@ The first run downloads the CLIP backbone and StreetCLIP (~1.7 GB each) from Hug
 geolocate photo.jpg
 geolocate photo.jpg --top-k 5 --json
 geolocate photo.jpg --ignore-exif   # force the AI guess even if GPS is present
-geolocate photo.jpg --method geoclip   # baseline only (faster, no StreetCLIP)
+geolocate photo.jpg --method retrieval  # street-photo lookup only
+geolocate photo.jpg --method streetclip # GeoCLIP + StreetCLIP only (~4 GB download)
+geolocate photo.jpg --method geoclip    # baseline only (fastest)
 ```
 
 Example (an OSV-5M street photo with no GPS data):
@@ -70,6 +76,15 @@ We test on [OSV-5M](https://huggingface.co/datasets/osv5m/osv5m), 5 million stre
 python scripts/prepare_osv5m.py -n 500        # ~1 min, pulls only the sampled photos
 python scripts/evaluate.py --method geoclip --out results/baseline
 python scripts/evaluate.py --method streetclip --out results/country_rerank/streetclip
+python scripts/evaluate.py --method retrieval --out results/retrieval
+python scripts/evaluate.py --method auto --out results/auto
+```
+
+Everyday photos: [Im2GPS](http://graphics.cs.cmu.edu/projects/im2gps/) (Hays & Efros, CVPR 2008), 237 Flickr photos, a standard benchmark in geolocation papers:
+
+```bash
+python scripts/prepare_im2gps.py              # ~40 MB
+python scripts/evaluate.py --data data/im2gps --name "Im2GPS (237 everyday photos)" --method auto --out results/im2gps/auto
 ```
 
 The reranking weights were chosen on a **separate** sample of 500 OSV-5M test photos (seed 1, no overlap with the 500 we report on), so the test photos never influenced any setting:
@@ -125,12 +140,35 @@ Full output: [`results/country_rerank/`](results/country_rerank/) (tuning grid i
 - Plain CLIP as the country classifier looked slightly better on the tuning set but was worse on the test set, so it is not used. Lesson: a small gain on 500 photos can be noise.
 - The reported "confidence" after reranking does not yet track accuracy (the more confident half is worse). Something to fix before showing confidence in a demo.
 
+### Street-photo lookup and auto (both test sets)
+
+Full output: [`results/retrieval/`](results/retrieval/), [`results/auto/`](results/auto/), [`results/im2gps/`](results/im2gps/). How the lookup was found and checked: [`experiments/chipoint_retrieval/`](experiments/chipoint_retrieval/README.md).
+
+| Metric | Street: StreetCLIP rerank | Street: lookup | Street: **auto** | Everyday: StreetCLIP rerank | Everyday: lookup | Everyday: **auto** |
+|---|---|---|---|---|---|---|
+| Avg GeoGuessr score | 2,688 | 3,964 | 3,952 | 3,991 | 3,392 | 4,005 |
+| Median error | 714 km | 87 km | 86 km | 86 km | 217 km | 86 km |
+| Correct country | 53.4% | 80.2% | 79.8% | 76.4% | 62.9% | 76.8% |
+| Within street (1 km) | 0.0% | 0.0% | 0.0% | 17.3% | 9.3% | 17.3% |
+| Within city (25 km) | 1.8% | 30.0% | 30.2% | 41.8% | 34.6% | 42.2% |
+| Within region (200 km) | 16.0% | 62.2% | 62.2% | 60.3% | 49.4% | 61.2% |
+| Within country (750 km) | 51.6% | 80.4% | 79.8% | 81.0% | 65.0% | 81.4% |
+| Within continent (2500 km) | 79.0% | 91.6% | 91.2% | 93.2% | 82.3% | 93.2% |
+| Speed (CPU) | 1.39 s/img | 2.93 s/img | 3.17 s/img | 1.33 s/img | 3.53 s/img | 3.2 s/img |
+
+**What this tells us**
+- On street photos the lookup is a huge jump: the right country 80% of the time instead of 53%, and 30% within 25 km instead of 2%.
+- On everyday photos it is worse than the old method, because its gallery holds only street photos. A holiday snap of a cathedral has no close match there.
+- So `auto` asks a small classifier which kind of photo it is. It was trained on 2,500 photos from neither test set and is right 99% of the time, so `auto` gets the best of both.
+- The lookup's confidence is meaningful (more confident half: 29 km median error, less confident half: 304 km). StreetCLIP's is not yet, so on everyday photos the confidence shown is still unreliable.
+- Small print: Im2GPS has only 237 photos, so its numbers move by about ±100 GeoGuessr points by chance.
+
 ## Ideas for next steps
 
-- Read text and signs in the photo (OCR) to pin down country and city.
-- Calibrate the reranked confidence so it means something again.
-- Use a stronger country model (e.g. a vision-language model) or train a small classifier on OSV-5M training photos.
-- Combine several models (ensemble).
+- Use Chipoint's photo gallery (14.5M Flickr photos) for everyday photos too, if its image model can be identified (likely DINOv3, which needs accepting Meta's licence).
+- Read text and signs in the photo with a local vision-language model (e.g. Qwen3-VL via Ollama) to pin down country and city.
+- Calibrate the StreetCLIP confidence so it means something on everyday photos.
+- A fast search index (e.g. FAISS) to cut the lookup from seconds to milliseconds.
 
 ## Project layout
 
@@ -140,11 +178,15 @@ src/geolocate/
   model.py     GeoCLIP wrapper (batched, CPU or GPU)
   country.py   zero-shot country classifier (StreetCLIP or CLIP)
   rerank.py    combine GeoCLIP guesses with the country classifier
+  retrieval.py street-photo lookup in the Chipoint v2 gallery
+  router.py    street photo or everyday photo? picks the method (router.npz = weights)
   geo.py       distances, GeoGuessr score, reverse geocoding, map links
   cli.py       the `geolocate` command
 scripts/
-  prepare_osv5m.py   download the evaluation sample
-  evaluate.py        score the model (--method geoclip | streetclip | clip)
+  prepare_osv5m.py   download the street-photo evaluation sample
+  prepare_im2gps.py  download the everyday-photo test set
+  evaluate.py        score a method (--method auto | retrieval | streetclip | geoclip | clip)
+  train_router.py    train the street/everyday classifier
   tune_rerank.py     choose reranking weights on a separate tuning sample
 tests/               unit tests (run with `pytest`)
 ```
@@ -154,4 +196,7 @@ tests/               unit tests (run with `pytest`)
 - GeoCLIP: Vivanco Cepeda, Nayak, Shah. *GeoCLIP: Clip-Inspired Alignment between Locations and Images for Effective Worldwide Geo-localization*, NeurIPS 2023 (MIT license).
 - StreetCLIP: Haas, Alberti, Skreta. *Learning Generalized Zero-Shot Learners for Open-Domain Image Geolocalization*, 2023 (CC BY-NC 4.0).
 - OSV-5M: Astruc et al., CVPR 2024 (images CC-BY-SA, from Mapillary).
+- Chipoint v2: Chiikabu Labs, street-photo gallery and projection heads (MIT).
+- SigLIP2: Tschannen et al., 2025 (Apache-2.0).
+- Im2GPS: Hays & Efros, CVPR 2008; ground truth via GeoEstimation (Müller-Budack et al., ECCV 2018).
 - Reverse geocoding: GeoNames via `reverse_geocoder`.

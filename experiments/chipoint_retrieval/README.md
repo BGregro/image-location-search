@@ -1,6 +1,6 @@
 # Experiment: Chipoint v2 street-view retrieval
 
-**Status:** experiment only. Not wired into `geolocate` yet.
+**Status:** now built into the tool as `--method retrieval` (`src/geolocate/retrieval.py`), and used by the default `--method auto` for street-level photos. This folder keeps the original experiment.
 
 [Chipoint v2](https://huggingface.co/chiikabu-labs/chipoint-2) (MIT) publishes a "gallery": 4,894,684 OSV-5M
 *training* photos, each stored as a 512-number vector, plus its GPS position. To guess where a new photo was taken,
