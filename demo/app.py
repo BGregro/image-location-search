@@ -21,10 +21,12 @@ if _SRC.is_dir() and str(_SRC) not in sys.path:
 
 import gradio as gr  # noqa: E402
 
-from geolocate import locate  # noqa: E402
+from geolocate import DEFAULT_METHOD, locate  # noqa: E402
 
 TOP_K = 5
 VERSION = os.environ.get("GEOLOCATE_VERSION", "dev")
+# GEOLOCATE_METHOD=streetclip uses the older, smaller models (~4 GB instead of ~21 GB).
+METHOD = os.environ.get("GEOLOCATE_METHOD", DEFAULT_METHOD)
 
 
 def _warm_up() -> None:
@@ -40,7 +42,7 @@ def _warm_up() -> None:
 
         with tempfile.NamedTemporaryFile(suffix=".jpg") as f:
             Image.new("RGB", (224, 224), "gray").save(f.name)
-            locate(f.name, use_exif=False, geocode=False)
+            locate(f.name, use_exif=False, geocode=False, method=METHOD)
         print("models loaded", file=sys.stderr)
     except Exception as e:  # never block the UI on this
         print(f"warm-up skipped: {e}", file=sys.stderr)
@@ -121,7 +123,7 @@ def summary_md(loc, guesses: list[dict]) -> str:
 def run(image_path: str | None, ignore_gps: bool):
     if not image_path:
         raise gr.Error("Pick or take a photo first.")
-    loc = locate(image_path, top_k=TOP_K, use_exif=not ignore_gps)
+    loc = locate(image_path, top_k=TOP_K, use_exif=not ignore_gps, method=METHOD)
     guesses = guesses_of(loc)
     return map_html(guesses), summary_md(loc, guesses)
 
@@ -140,7 +142,7 @@ def build() -> gr.Blocks:
         out_map = gr.HTML()
         out_text = gr.Markdown()
         go.click(run, [photo, ignore], [out_map, out_text])
-        gr.Markdown(f"<sub>Model version: {VERSION}. Uploaded photos are deleted from the server within an hour.</sub>")
+        gr.Markdown(f"<sub>Model: {METHOD}, version {VERSION}. Uploaded photos are deleted from the server within an hour.</sub>")
     return app
 
 
