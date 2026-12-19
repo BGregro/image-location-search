@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 
 from geolocate.retrieval import vote
@@ -72,4 +74,4 @@ def test_expand_paths_reads_folders(tmp_path):
     (tmp_path / "b.jpg").write_bytes(b"")
     (tmp_path / "a.PNG").write_bytes(b"")
     (tmp_path / "notes.txt").write_text("x")
-    assert [p.split("/")[-1] for p in expand_paths([tmp_path])] == ["a.PNG", "b.jpg"]
+    assert [Path(p).name for p in expand_paths([tmp_path])] == ["a.PNG", "b.jpg"]
