@@ -13,8 +13,11 @@ Two test sets: **500 street-level photos** (OSV-5M) and **237 everyday photos** 
 | Street-photo lookup (Chipoint v2 gallery) | 3,964 · 87 km | 3,392 · 217 km | 3 s/img |
 | **Auto: picks one of the two above per photo (default)** | **3,952 · 86 km** | **4,005 · 86 km** | 3-4 s/img |
 | Auto + clue reading (opt-in, `--method clues`) | +51 points on 184 of the photos* | same as auto | ~35 s/img |
+| Auto + zoom in (opt-in, `--method zoom`) | no gain: -59 points on 200 of the photos† | no gain: +1 point on 200 of the photos† | ~70-95 s/img the first time (network) |
 
 \* Measured on a 184-photo subset, see [Clue reading](#clue-reading-geoguessr-style-clues-with-a-local-ai).
+
+† Measured on 200 photos per set; neither change is outside chance, see [Zoom in](#zoom-in-compare-with-nearby-mapillary-photos).
 
 ## How it works
 
@@ -23,7 +26,8 @@ Two test sets: **500 street-level photos** (OSV-5M) and **237 everyday photos** 
 3. **Street-level photos: look up similar photos.** [Chipoint v2](https://huggingface.co/chiikabu-labs/chipoint-2) publishes 4.9 million street photos with known GPS, each stored as a 512-number "fingerprint". We fingerprint the new photo with two Google SigLIP2 image models, find the most similar gallery photos, and let them vote: a tight cluster of matches beats one lucky match (`src/geolocate/retrieval.py`).
 4. **Everyday photos: GeoCLIP + StreetCLIP.** [GeoCLIP](https://github.com/VicenteVivan/geo-clip) (NeurIPS 2023) compares the photo with 100,000 places on Earth. [StreetCLIP](https://huggingface.co/geolocal/StreetCLIP) gives a second opinion on the country, and we re-rank GeoCLIP's top 1,000 guesses with it (`src/geolocate/rerank.py`).
 5. **Optional: read clues like a GeoGuessr player** (`--method clues`). A small vision-language AI running on your computer ([Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B), Apache-2.0) lists what it sees: text and language, sign shapes, road lines, driving side, poles, plates, plants, buildings. It then scores every country, and that gently reorders the street-photo matches (`src/geolocate/clues.py`). The clue list is printed, so you can check its reasoning yourself.
-6. **Readable output.** The coordinates are turned into the nearest town, region and country (offline lookup, so photos never leave your machine), plus a Google Maps link.
+6. **Optional: zoom in** (`--method zoom`). For each of the top 5 guesses, fetch openly licensed [Mapillary](https://www.mapillary.com) street photos spread over ~11 km around it, embed them with the same SigLIP2 model, and rerank the guesses by how much their surroundings look like the photo. A very close match can also move a guess onto that photo's spot (`src/geolocate/zoom.py`). Measured, it does not improve on `auto` ([details](#zoom-in-compare-with-nearby-mapillary-photos)).
+7. **Readable output.** The coordinates are turned into the nearest town, region and country (offline lookup, so photos never leave your machine), plus a Google Maps link.
 
 ## Install
 
@@ -45,6 +49,7 @@ geolocate photo.jpg
 geolocate photo.jpg --top-k 5 --json
 geolocate photo.jpg --ignore-exif   # force the AI guess even if GPS is present
 geolocate photo.jpg --method clues      # auto + AI clue reading (~35 s/photo on CPU, +4.5 GB download)
+geolocate photo.jpg --method zoom       # auto + nearby Mapillary photos (needs MAPILLARY_TOKEN, see below)
 geolocate photo.jpg --method retrieval  # street-photo lookup only
 geolocate photo.jpg --method streetclip # GeoCLIP + StreetCLIP only (~4 GB download)
 geolocate photo.jpg --method geoclip    # baseline only (fastest)
@@ -68,6 +73,8 @@ from geolocate import locate
 loc = locate("photo.jpg")
 print(loc.lat, loc.lon, loc.place, loc.map_url)
 ```
+
+**Zoom in needs a Mapillary token and sends coordinates out.** Create a free access token at https://www.mapillary.com/dashboard/developers and set it as the `MAPILLARY_TOKEN` environment variable (in PowerShell: `[Environment]::SetEnvironmentVariable('MAPILLARY_TOKEN', '<token>', 'User')`, then open a new terminal). The zoom step sends the *guessed coordinates* to Mapillary, never the photo; every other method stays fully offline. Fetched thumbnails and their embeddings are cached in `~/.cache/geolocate/mapillary/`. Mapillary imagery is CC BY-SA 4.0.
 
 ## Several photos of the same place
 
@@ -222,6 +229,45 @@ python scripts/cache_clues.py --data data/im2gps
 python scripts/eval_clues.py --data data/osv5m_sample data/im2gps --out results/clues
 ```
 
+### Zoom in: compare with nearby Mapillary photos
+
+`auto`'s best of its top 5 guesses is often much closer than its first guess. The zoom step looks at real street photos around each of those 5 guesses (16 per guess, at most 2 from one capture drive, spread over ~11 km) and reorders the guesses by how well the best 3 match the photo. Optionally it snaps a guess onto a very close match. Street and everyday photos get separate settings. To keep it affordable on CPU it embeds the Mapillary photos with only the smaller SigLIP2 tower (so400m).
+
+**Leakage guard:** OSV-5M photos *are* Mapillary photos. Without care the zoom step would find the test photo itself, so in evaluation every OSV-5M photo excludes its own image and its whole capture sequence.
+
+Measured on 200 OSV-5M street photos and 200 Im2GPS photos, with settings picked by 2-fold cross-validation so no photo helps choose its own settings ([`results/zoom/summary_zoom.md`](results/zoom/summary_zoom.md)):
+
+| | Street photos (200 of the 500) | Everyday photos (200 of the 237) |
+|---|---|---|
+| auto, GeoGuessr avg | 4,185 | 3,952 |
+| auto + zoom, GeoGuessr avg | 4,127 (-59, 95% CI -144 to +6) | 3,954 (+1, 95% CI -42 to +43) |
+| auto, median km | 69 | 94 |
+| auto + zoom, median km | 70 | 85 |
+| within 1 km, auto → auto + zoom | 0.0% → 0.0% | 16.5% → 16.5% |
+| within 25 km, auto → auto + zoom | 32.0% → 32.0% | 42.5% → 43.5% |
+| Mapillary photos found per guess | ~13.9 | ~13.7 |
+| Extra time, first run | ~94 s/photo | ~69 s/photo |
+
+**What this tells us**
+- Zoom in does not help. On street photos it is slightly worse (the gain's 95% CI is -144 to +6); on everyday photos it changes nothing beyond chance.
+- It never brings a guess within 1 km that `auto` missed, which was the point of looking closer.
+- The two cross-validation halves picked very different settings (street weight 20 vs 0, everyday weight 50 vs 2), another sign there is no real effect to tune.
+- A likely reason: 256 px street thumbnails within ~5 km of a guess look much alike from one town to the next, so how well they match says less about the right town than `auto`'s own confidence already does.
+- It costs over a minute per photo the first time a place is looked up. `auto` stays the default and `--method zoom` is kept only as an experiment.
+
+Reproduce (needs `MAPILLARY_TOKEN`, resumable, a few hours per set on CPU):
+
+```bash
+python scripts/prepare_osv5m.py -n 500
+python scripts/cache_candidates.py --data data/osv5m_sample
+python scripts/cache_candidates.py --data data/im2gps
+python scripts/cache_zoom.py --data data/osv5m_sample --limit 200   # fetch + embed neighbourhoods
+python scripts/cache_zoom.py --data data/im2gps --limit 200
+python scripts/eval_zoom.py --data data/osv5m_sample data/im2gps --out results/zoom
+```
+
+`eval_zoom.py` picks the zoom weight and snap threshold with 2-fold cross-validation (as for clue reading), compares with `auto` on exactly the same photos, and prints settings to copy into `ZoomSettings`. `python scripts/evaluate.py --method zoom --limit 200` runs the whole pipeline end to end with the shipped settings. Note that the shipped `ZoomSettings` (street weight 10, everyday weight 0, no snapping) were set before this measurement; tuned on all 400 photos, the script picks street weight 1 and everyday weight 50, which is no better within chance.
+
 ## Ideas for next steps
 
 - Use Chipoint's photo gallery (14.5M Flickr photos) for everyday photos too, if its image model can be identified (likely DINOv3, which needs accepting Meta's licence).
@@ -240,6 +286,8 @@ src/geolocate/
   retrieval.py street-photo lookup in the Chipoint v2 gallery
   router.py    street photo or everyday photo? picks the method (router.npz = weights)
   clues.py     GeoGuessr-style clue reading with a local vision-language model (Qwen3.5)
+  zoom.py      zoom in: rerank the top guesses with nearby Mapillary street photos
+  mapillary.py Mapillary API client with an on-disk cache
   geo.py       distances, GeoGuessr score, reverse geocoding, map links
   cli.py       the `geolocate` command
 scripts/
@@ -249,6 +297,7 @@ scripts/
   train_router.py    train the street/everyday classifier
   tune_rerank.py     choose reranking weights on a separate tuning sample
   cache_candidates.py / cache_clues.py / eval_clues.py   measure clue reading
+  cache_zoom.py / eval_zoom.py                            measure zoom in
 tests/               unit tests (run with `pytest`)
 ```
 
@@ -262,3 +311,4 @@ tests/               unit tests (run with `pytest`)
 - Qwen3.5: Qwen team, Alibaba, 2026 (Apache-2.0).
 - Im2GPS: Hays & Efros, CVPR 2008; ground truth via GeoEstimation (Müller-Budack et al., ECCV 2018).
 - Reverse geocoding: GeoNames via `reverse_geocoder`.
+- Mapillary: street-level imagery, CC BY-SA 4.0.

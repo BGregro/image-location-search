@@ -51,6 +51,8 @@ class AutoLocator:
         self.everyday = CountryRerankedLocator("streetclip")
         self.clue_reader = None
         self.last_readings: list = []
+        self.last_queries: list = []
+        self.last_is_street = np.zeros(0, dtype=bool)
         if clues:
             from .clues import ClueReader
 
@@ -63,6 +65,8 @@ class AutoLocator:
         self.last_readings = readings
         queries, pooled = self.street.embed(images, with_pooled=True)
         is_street = street_probability(pooled.numpy(), self.w, self.b) >= self.threshold
+        # Kept for the zoom-in step (zoom.py), which reuses the query vectors.
+        self.last_queries, self.last_is_street = queries, is_street
         results: list = [None] * len(images)
         s_idx = [i for i, s in enumerate(is_street) if s]
         e_idx = [i for i, s in enumerate(is_street) if not s]

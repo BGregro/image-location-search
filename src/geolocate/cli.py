@@ -20,7 +20,7 @@ def main(argv: list[str] | None = None) -> None:
         "--method",
         choices=METHODS,
         default=DEFAULT_METHOD,
-        help=f"model: auto (picks per photo), clues (auto + reads GeoGuessr-style clues with a local AI, slower), retrieval (street-photo lookup), geoclip (baseline), clip or streetclip country reranking (default {DEFAULT_METHOD})",
+        help=f"model: auto (picks per photo), clues (auto + reads GeoGuessr-style clues with a local AI, slower), zoom (auto + compares nearby Mapillary street photos; needs MAPILLARY_TOKEN and sends the guessed coordinates, never the photo, to Mapillary), retrieval (street-photo lookup), geoclip (baseline), clip or streetclip country reranking (default {DEFAULT_METHOD})",
     )
     args = ap.parse_args(argv)
 

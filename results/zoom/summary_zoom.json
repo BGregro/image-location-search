@@ -1,0 +1,130 @@
+{
+  "osv5m_sample": {
+    "images": 200,
+    "street_photos": 198,
+    "auto": {
+      "images": 200,
+      "geoguessr_avg_score": 4185,
+      "median_km": 69.0,
+      "country_match": 0.85,
+      "within_1km": 0.0,
+      "within_25km": 0.32,
+      "within_200km": 0.67,
+      "within_750km": 0.865
+    },
+    "auto_plus_zoom_cv": {
+      "images": 200,
+      "geoguessr_avg_score": 4127,
+      "median_km": 70.0,
+      "country_match": 0.855,
+      "within_1km": 0.0,
+      "within_25km": 0.32,
+      "within_200km": 0.67,
+      "within_750km": 0.84
+    },
+    "geoguessr_gain": -58.7,
+    "geoguessr_gain_95ci": [
+      -143.8,
+      5.5
+    ],
+    "top_guess_changed": 67,
+    "cv_chosen_settings": [
+      {
+        "street": {
+          "weight": 20,
+          "snap_sim": 0.45166,
+          "snap_percentile": 50
+        },
+        "everyday": {
+          "weight": 0,
+          "snap_sim": null,
+          "snap_percentile": null
+        }
+      },
+      {
+        "street": {
+          "weight": 0,
+          "snap_sim": 0.5016,
+          "snap_percentile": 75
+        },
+        "everyday": {
+          "weight": 0,
+          "snap_sim": null,
+          "snap_percentile": null
+        }
+      }
+    ],
+    "seconds_per_image_first_run": 94.0,
+    "local_photos_per_guess": 13.9
+  },
+  "im2gps": {
+    "images": 200,
+    "street_photos": 2,
+    "auto": {
+      "images": 200,
+      "geoguessr_avg_score": 3952,
+      "median_km": 94.3,
+      "country_match": 0.745,
+      "within_1km": 0.165,
+      "within_25km": 0.425,
+      "within_200km": 0.595,
+      "within_750km": 0.805
+    },
+    "auto_plus_zoom_cv": {
+      "images": 200,
+      "geoguessr_avg_score": 3954,
+      "median_km": 85.4,
+      "country_match": 0.745,
+      "within_1km": 0.165,
+      "within_25km": 0.435,
+      "within_200km": 0.61,
+      "within_750km": 0.79
+    },
+    "geoguessr_gain": 1.2,
+    "geoguessr_gain_95ci": [
+      -42.3,
+      43.3
+    ],
+    "top_guess_changed": 106,
+    "cv_chosen_settings": [
+      {
+        "street": {
+          "weight": 0,
+          "snap_sim": null,
+          "snap_percentile": null
+        },
+        "everyday": {
+          "weight": 50,
+          "snap_sim": null,
+          "snap_percentile": null
+        }
+      },
+      {
+        "street": {
+          "weight": 0,
+          "snap_sim": null,
+          "snap_percentile": null
+        },
+        "everyday": {
+          "weight": 2,
+          "snap_sim": null,
+          "snap_percentile": null
+        }
+      }
+    ],
+    "seconds_per_image_first_run": 69.3,
+    "local_photos_per_guess": 13.7
+  },
+  "weights_tuned_on_all": {
+    "street": {
+      "weight": 1,
+      "snap_sim": null,
+      "snap_percentile": null
+    },
+    "everyday": {
+      "weight": 50,
+      "snap_sim": null,
+      "snap_percentile": null
+    }
+  }
+}
