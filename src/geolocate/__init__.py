@@ -34,10 +34,13 @@ class Location:
 # "clues": "auto", plus a local vision-language model that reads GeoGuessr-style
 #   clues (text, signs, road lines, poles, plants...) into a country prior that
 #   reorders the guesses (see clues.py). Slower (~25 s/photo on CPU).
+# "zoom": "auto", then fetch Mapillary street photos around each top guess and
+#   rerank the guesses by how much their surroundings look like the photo (see
+#   zoom.py). Needs MAPILLARY_TOKEN; sends guessed coordinates, never the photo.
 # "geoclip": GeoCLIP alone (the baseline).
 # "clip" / "streetclip": GeoCLIP reranked by a zero-shot country classifier
 #   (see rerank.py). Results for each are in results/.
-METHODS = ("auto", "clues", "retrieval", "geoclip", "clip", "streetclip")
+METHODS = ("auto", "clues", "zoom", "retrieval", "geoclip", "clip", "streetclip")
 DEFAULT_METHOD = "auto"
 
 _locators: dict = {}
@@ -53,6 +56,10 @@ def _get_locator(method: str):
             from .router import AutoLocator
 
             _locators[method] = AutoLocator(clues=True)
+        elif method == "zoom":
+            from .zoom import ZoomLocator
+
+            _locators[method] = ZoomLocator()
         elif method == "retrieval":
             from .retrieval import RetrievalLocator
 

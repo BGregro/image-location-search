@@ -7,6 +7,7 @@ distance thresholds, country hit rate, and the average GeoGuessr score.
     python scripts/evaluate.py --method streetclip --out results/country_rerank/streetclip
     python scripts/evaluate.py --method retrieval --out results/retrieval
     python scripts/evaluate.py --data data/im2gps --name "Im2GPS (everyday photos)" --method retrieval --out results/im2gps/retrieval
+    python scripts/evaluate.py --method zoom --limit 200 --out results/zoom/end_to_end   # needs MAPILLARY_TOKEN
 
 EXIF is ignored here: OSV-5M photos have none, and we want to measure the model.
 """
@@ -32,6 +33,7 @@ from geolocate.router import AutoLocator
 METHODS = {
     "auto": "Auto: street-photo lookup or GeoCLIP + StreetCLIP, chosen per photo",
     "clues": "Auto + clue reading (local Qwen3.5 VLM country prior)",
+    "zoom": "Auto + zoom in (nearby Mapillary street photos rerank the top guesses)",
     "retrieval": "Chipoint v2 similar-photo lookup (SigLIP2 so400m + giant)",
     "geoclip": "GeoCLIP baseline",
     "clip": "GeoCLIP + CLIP country reranking",
@@ -89,6 +91,10 @@ def main() -> None:
         locator = AutoLocator()
     elif args.method == "clues":
         locator = AutoLocator(clues=True)
+    elif args.method == "zoom":
+        from geolocate.zoom import ZoomLocator
+
+        locator = ZoomLocator()
     elif args.method == "retrieval":
         locator = RetrievalLocator()
     elif args.method == "geoclip":
@@ -100,7 +106,12 @@ def main() -> None:
     for start in tqdm(range(0, len(labels), args.batch_size), desc="predicting"):
         batch = labels.iloc[start : start + args.batch_size]
         images = [Image.open(data / "images" / f"{i}.jpg") for i in batch["id"]]
-        preds = locator.predict(images, top_k=5)
+        if args.method == "zoom":
+            # OSV-5M photos are Mapillary photos (numeric ids): never let the zoom
+            # step use the test photo itself or its capture sequence.
+            preds = locator.predict(images, top_k=5, exclude_ids=[i if i.isdigit() else None for i in batch["id"]])
+        else:
+            preds = locator.predict(images, top_k=5)
         for im in images:
             im.close()
         for (_, row), guesses in zip(batch.iterrows(), preds):

@@ -103,6 +103,7 @@ class RetrievalLocator:
             return hf_hub_download(REPO, name, revision=REVISION)
 
         self.settings, self.chunk = settings, chunk
+        self.tower_names = list(towers)
         self.coords = np.load(fetch(COORDS_FILE))
         self.towers = []
         for t in towers:
@@ -123,17 +124,19 @@ class RetrievalLocator:
             px = proc(images=[im.convert("RGB") for im in images], return_tensors="pt")["pixel_values"]
             return F.normalize(model(pixel_values=px).pooler_output, dim=-1)
 
-    def embed(self, images, with_pooled: bool = False):
+    def embed(self, images, with_pooled: bool = False, towers=None):
         """Chipoint 512-d vectors, one tensor per tower.
 
         with_pooled=True also returns the first tower's SigLIP features (used by the router).
+        towers: optional tower names (e.g. ("so400m256",)) to embed with only those.
         """
         import torch
         import torch.nn.functional as F
 
+        use = self.towers if towers is None else [self.towers[self.tower_names.index(t)] for t in towers]
         out, pooled = [], None
         with torch.no_grad():
-            for model, proc, head, _ in self.towers:
+            for model, proc, head, _ in use:
                 px = proc(images=[im.convert("RGB") for im in images], return_tensors="pt")["pixel_values"]
                 f = F.normalize(model(pixel_values=px).pooler_output, dim=-1)
                 if pooled is None:
