@@ -34,7 +34,7 @@ TOKEN_HELP = (
     f"The zoom-in step needs a Mapillary access token in the {TOKEN_ENV} environment variable. "
     "Create a free one at https://www.mapillary.com/dashboard/developers."
 )
-FIELDS = "id,computed_geometry,geometry,sequence,thumb_256_url"
+FIELDS = "id,computed_geometry,geometry,sequence,thumb_256_url"  # the default (256 px thumbnails)
 # The images endpoint refuses boxes larger than 0.01 square degrees, so a
 # neighbourhood is searched as a grid of smaller tiles.
 TILES = 2
@@ -126,12 +126,28 @@ def spread_sample(photos: list[Photo], lat: float, lon: float, n: int, max_per_s
 
 
 class MapillaryClient:
-    def __init__(self, token: str | None = None, cache_dir: Path | None = None, pause: float = 0.0):
+    def __init__(
+        self,
+        token: str | None = None,
+        cache_dir: Path | None = None,
+        pause: float = 0.0,
+        thumb_size: int = 256,
+        per_tile: int = PER_TILE,
+    ):
+        """thumb_size: 256 or 1024 px thumbnails. per_tile: photos asked for per
+        tile (the API allows up to 2000). Other settings than the defaults get
+        their own cache folders, so caches made with different settings never mix."""
         self.token = token or os.environ.get(TOKEN_ENV, "").strip()
         if not self.token:
             raise MissingTokenError(TOKEN_HELP)
         self.cache = Path(cache_dir) if cache_dir else default_cache_dir()
         self.pause = pause
+        self.thumb_field = f"thumb_{thumb_size}_url"
+        self.fields = f"id,computed_geometry,geometry,sequence,{self.thumb_field}"
+        self.per_tile = per_tile
+        default = thumb_size == 256 and per_tile == PER_TILE
+        self.box_dir = self.cache / ("boxes" if default else f"boxes_t{thumb_size}_n{per_tile}")
+        self.thumb_dir = self.cache / ("thumbs" if thumb_size == 256 else f"thumbs{thumb_size}")
 
     # --- HTTP -------------------------------------------------------------
     def _get(self, url: str, auth: bool = True, tries: int = 4) -> bytes:
@@ -165,7 +181,7 @@ class MapillaryClient:
         tile with HTTP 500 every time; then the tile is searched as 4 smaller
         ones (up to twice), which it does answer."""
         try:
-            return self._api("images", bbox=",".join(f"{v:.6f}" for v in box), fields=FIELDS, limit=PER_TILE).get("data", [])
+            return self._api("images", bbox=",".join(f"{v:.6f}" for v in box), fields=self.fields, limit=self.per_tile).get("data", [])
         except urllib.error.HTTPError as e:
             if e.code != 500 or depth >= MAX_SPLITS:
                 raise
@@ -180,7 +196,7 @@ class MapillaryClient:
     def in_box(self, box) -> list[Photo]:
         """All photos Mapillary returns for one tile (cached)."""
         key = "_".join(f"{v:.5f}" for v in box)
-        f = self.cache / "boxes" / f"{key}.json"
+        f = self.box_dir / f"{key}.json"
         data = None
         if f.exists():
             try:
@@ -196,7 +212,7 @@ class MapillaryClient:
             if not geom:
                 continue
             lon, lat = geom["coordinates"][:2]
-            out.append(Photo(str(d["id"]), float(lat), float(lon), str(d.get("sequence", "")), d.get("thumb_256_url", "")))
+            out.append(Photo(str(d["id"]), float(lat), float(lon), str(d.get("sequence", "")), d.get(self.thumb_field, "")))
         return out
 
     def nearby(
@@ -207,8 +223,13 @@ class MapillaryClient:
         n: int = 16,
         exclude_ids=(),
         exclude_sequences=(),
+        max_per_sequence: int = MAX_PER_SEQUENCE,
     ) -> list[Photo]:
-        """Up to n photos spread over a ~11 km box around (lat, lon)."""
+        """Up to n photos spread over a box around (lat, lon) (~11 km across by default)."""
+        return spread_sample(self.all_nearby(lat, lon, half_deg, exclude_ids, exclude_sequences), lat, lon, n, max_per_sequence)
+
+    def all_nearby(self, lat: float, lon: float, half_deg: float = 0.05, exclude_ids=(), exclude_sequences=()) -> list[Photo]:
+        """Every photo the API returns for the box around (lat, lon), minus the excluded ones."""
         from concurrent.futures import ThreadPoolExecutor
 
         ex_ids, ex_seq = set(map(str, exclude_ids)), {s for s in map(str, exclude_sequences) if s}
@@ -222,7 +243,7 @@ class MapillaryClient:
                     continue
                 seen.add(p.id)
                 photos.append(p)
-        return spread_sample(photos, lat, lon, n)
+        return photos
 
     def sequence_of(self, image_id: str) -> str:
         """Capture sequence of a Mapillary image ('' if unknown). Cached."""
@@ -239,16 +260,16 @@ class MapillaryClient:
         return seq
 
     def thumbnail(self, photo: Photo):
-        """256 px thumbnail as a PIL image (cached). Thumbnail URLs expire, so
-        a stale one is replaced by asking the API for a fresh URL."""
+        """Thumbnail as a PIL image (cached). Thumbnail URLs expire, so a stale
+        one is replaced by asking the API for a fresh URL."""
         from PIL import Image
 
-        f = self.cache / "thumbs" / f"{photo.id}.jpg"
+        f = self.thumb_dir / f"{photo.id}.jpg"
         if not f.exists():
             try:
                 data = self._get(photo.thumb_url, auth=False)
             except (urllib.error.HTTPError, ValueError):
-                url = self._api(photo.id, fields="thumb_256_url")["thumb_256_url"]
+                url = self._api(photo.id, fields=self.thumb_field)[self.thumb_field]
                 data = self._get(url, auth=False)
             _write_atomic(f, data)
         with Image.open(io.BytesIO(f.read_bytes())) as im:

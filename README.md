@@ -268,6 +268,29 @@ python scripts/eval_zoom.py --data data/osv5m_sample data/im2gps --out results/z
 
 `eval_zoom.py` picks the zoom weight and snap threshold with 2-fold cross-validation (as for clue reading), compares with `auto` on exactly the same photos, and prints settings to copy into `ZoomSettings`. `python scripts/evaluate.py --method zoom --limit 200` runs the whole pipeline end to end with the shipped settings. Note that the shipped `ZoomSettings` (street weight 10, everyday weight 0, no snapping) were set before this measurement; tuned on all 400 photos, the script picks street weight 1 and everyday weight 50, which is no better within chance.
 
+#### Exact-place matching with MegaLoc: stopped at the ceiling check
+
+A second idea: the zoom step above compares photos with the same SigLIP2 embedding the street lookup already uses, which tells regions apart rather than exact spots. [MegaLoc](https://huggingface.co/gberton/MegaLoc), a visual place recognition model, is trained to recognise the *same place*, and with 1024 px Mapillary photos it could snap a guess onto the exact street. That only works if, among the Mapillary photos fetched around a guess, one was taken close to where the test photo was. `scripts/zoom_ceiling.py` checks this from photo positions alone, before any model is run (200 OSV-5M photos, each photo's own image and capture sequence excluded, boxes ~11 km across, 150 photos compared per guess):
+
+| Share of test photos with a Mapillary photo ... | top 2 guesses, ≤100 m | top 2, ≤500 m | top 5 guesses, ≤100 m | top 5, ≤500 m |
+|---|---|---|---|---|
+| among all photos fetched around the guesses | 4.0% | 5.0% | 5.5% | 7.0% |
+| among the 150 compared per guess | 3.0% | 4.5% | 4.0% | 6.5% |
+| anywhere near the truth (ignoring the guesses) | 64.0% | 71.0% | 64.0% | 71.0% |
+| true position inside a guess's box | 9.5% | | 11.5% | |
+
+**What this tells us**
+- The limit is `auto`'s guesses, not Mapillary's coverage: 64% of test locations have another Mapillary photo within 100 m, but the truth lies inside a guess's ~11 km box for only 10-12% of photos (auto's median error is ~70 km).
+- Even a perfect exact-place matcher could bring at most ~4-5.5% of street photos within 100 m, so we did not go on to download and run MegaLoc. Guesses 3-5 add little (19 → 23 photos with the truth in a box) while nearly tripling the photos to fetch.
+- Exact-place matching becomes worth trying once the guesses are already within a few km, for example after a stronger region step.
+
+Details: [`results/zoom_megaloc/`](results/zoom_megaloc/). The Mapillary client already supports 1024 px thumbnails and dense tiles (`MapillaryClient(thumb_size=1024, per_tile=2000)`), and `src/geolocate/megaloc.py` holds a loader for MegaLoc, which is not yet wired into the zoom step or run.
+
+```bash
+python scripts/zoom_ceiling.py --data data/osv5m_sample --limit 200 --guesses 2   # needs zoom_candidates.jsonl and MAPILLARY_TOKEN
+python scripts/zoom_ceiling.py --data data/osv5m_sample --limit 200 --guesses 5
+```
+
 ## Ideas for next steps
 
 - Use Chipoint's photo gallery (14.5M Flickr photos) for everyday photos too, if its image model can be identified (likely DINOv3, which needs accepting Meta's licence).
@@ -288,6 +311,7 @@ src/geolocate/
   clues.py     GeoGuessr-style clue reading with a local vision-language model (Qwen3.5)
   zoom.py      zoom in: rerank the top guesses with nearby Mapillary street photos
   mapillary.py Mapillary API client with an on-disk cache
+  megaloc.py   loader for the MegaLoc place recognition model (not yet used)
   geo.py       distances, GeoGuessr score, reverse geocoding, map links
   cli.py       the `geolocate` command
 scripts/
@@ -298,6 +322,7 @@ scripts/
   tune_rerank.py     choose reranking weights on a separate tuning sample
   cache_candidates.py / cache_clues.py / eval_clues.py   measure clue reading
   cache_zoom.py / eval_zoom.py                            measure zoom in
+  zoom_ceiling.py                                         can exact-place matching help? (Mapillary photos near the truth)
 tests/               unit tests (run with `pytest`)
 ```
 
@@ -312,3 +337,4 @@ tests/               unit tests (run with `pytest`)
 - Im2GPS: Hays & Efros, CVPR 2008; ground truth via GeoEstimation (Müller-Budack et al., ECCV 2018).
 - Reverse geocoding: GeoNames via `reverse_geocoder`.
 - Mapillary: street-level imagery, CC BY-SA 4.0.
+- MegaLoc: Berton & Masone, *MegaLoc: One Retrieval to Place Them All*, CVPR 2025 Workshops (MIT license).
