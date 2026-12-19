@@ -140,3 +140,27 @@ def test_tile_that_keeps_failing_with_500_is_split(monkeypatch, tmp_path):
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(mapillary.time, "sleep", lambda s: None)
     assert [p.id for p in MapillaryClient(token="t", cache_dir=tmp_path).in_box(big)] == ["7"]
+
+
+def test_large_thumbnails_and_dense_tiles_use_their_own_cache(monkeypatch, tmp_path):
+    asked = []
+
+    def urlopen(req, timeout=None):
+        asked.append(req.full_url)
+        rec = _feature("7") | {"thumb_1024_url": "https://example.invalid/7.jpg"}
+        return FakeResponse(json.dumps({"data": [rec]}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    client = MapillaryClient(token="t", cache_dir=tmp_path, thumb_size=1024, per_tile=2000)
+    (photo,) = client.in_box((0, 0, 0.01, 0.01))
+    assert photo.thumb_url.endswith("7.jpg")
+    assert "thumb_1024_url" in asked[0] and "limit=2000" in asked[0]
+    assert list((tmp_path / "boxes_t1024_n2000").glob("*.json")) and not (tmp_path / "boxes").exists()
+
+
+def test_all_nearby_keeps_everything_and_nearby_caps_sequences(monkeypatch, tmp_path):
+    recs = [_feature(str(i), lat=0.001 * i) | {"sequence": "one"} for i in range(1, 6)]
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=None: FakeResponse(json.dumps({"data": recs}).encode()))
+    client = MapillaryClient(token="t", cache_dir=tmp_path)
+    assert len(client.all_nearby(0.0, 0.0, exclude_ids=["1"])) == 4
+    assert len(client.nearby(0.0, 0.0, n=10, max_per_sequence=3)) == 3
