@@ -15,3 +15,4 @@ Times are local (Europe, laptop clock).
   Next: wait for the im2gps3k candidate cache (41/188 batches at 01:35), then score Part A.
 - 05:00 — im2gps3k candidate cache finished (188 batches, ~83 s per 16 photos once the CPU was free). Part A scored (`results/im2gps3k/summary.md`): auto 3,482 (95% ±64) on all 2,997, 3,632 (±65) on the 2,467 outdoor photos; GeoCLIP+StreetCLIP is equal (99% of photos routed there), GeoCLIP alone 3,406 / 3,568, street lookup 2,776 / 3,008.
 - 05:10 — Wrote `results/mp16/summary.md` (status + how to finish) and the README sections. Next: tests, commit, push, PR.
+- 05:01 — Tests: 45 passed. Committed, pushed `overnight-everyday`, opened https://github.com/BGregro/image-location-search/pull/10.
