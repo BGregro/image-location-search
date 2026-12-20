@@ -102,6 +102,32 @@ On 200 test places with 5 photos each (OSV-5M, see [results/same_place/](results
 | 5, combined | **3,832** | **126 km** | **79.0%** |
 | 5, one of them from a different place | 3,831 | 125 km | 79.5% |
 
+## A collection of documents (PDFs)
+
+Point it at a folder of PDFs (or images). It pulls out every photo, groups photos of the same place across documents, reads the text around them for place names, and guesses a city for each group:
+
+```bash
+pip install -e ".[collection]"          # PyMuPDF, SciPy, pytesseract
+geolocate-collection docs/ -o out/                       # method auto
+geolocate-collection docs/ -o out/ --method mp16         # + Flickr lookup (better on gardens, houses)
+geolocate-collection docs/ -o out/ --photo-text vlm      # also read labels and signs inside photos (slow)
+```
+
+Output in `out/`: `report.md` (one row per group: where in the documents, city guess, confidence, text clues, neighbouring groups), `groups.json`, a contact sheet per group in `contact_sheets/`, and the masked photos in `photos/`. Every step is cached in `out/`, so a re-run with another `--group-threshold` takes about a minute.
+
+**People are always masked.** Before any photo is saved, embedded or shown, every person is found with an instance-segmentation model (Mask2Former, COCO) and filled with solid grey (not blur). The tool only locates places: it never looks at faces or tries to identify anyone. Output is city level on purpose: coordinates are rounded to 0.1 degree and street addresses found in the text are counted, never written out.
+
+How it works ([collection.py](src/geolocate/collection.py)):
+
+1. **Extract** embedded photos (PyMuPDF). The same photo in two documents is kept once, with both sources, which links the documents.
+2. **Mask** every person ([masking.py](src/geolocate/masking.py)).
+3. **Read text** ([doc_clues.py](src/geolocate/doc_clues.py)): the PDF text layer, OCR for scanned text pages, and optionally text inside photos ([photo_text.py](src/geolocate/photo_text.py)). Place names are matched against the offline GeoNames table; a name like "Paris" keeps all its candidates, and the photos decide.
+4. **Group into views**: MegaLoc place-recognition similarity, average-linkage clustering. This joins photos of the same view.
+5. **Join views into places**: two views on neighbouring pages are joined when their location evidence is compatible (a garden and a facade of one house). Floors and close-ups with no signal stay apart and are listed as "next to" their neighbours.
+6. **Locate each place**: near-identical photos of one view are averaged (counted once, so a burst of 30 photos can't fake certainty), then views and text clues are fused as in `geolocate-place`. "High" confidence needs two different views, or a view and the text, to agree; one photo alone is always "low".
+
+First test (3 PDFs, 107 photos, method `auto`, cloud CPU, ~20 min the first time, then ~1 min): 46 views, 27 places. The facade photos of a house known to be in São Paulo were placed in São Paulo; its garden photos were grouped together but placed in Nairobi by `auto`, and the indoor floor photos had no usable signal. Shelf labels in two other PDFs were too small (~7 px letters) for Tesseract, Florence-2 or Qwen3.5 to read.
+
 ## Phone demo
 
 A web page where you upload a photo and see the guesses on a map. See [demo/README.md](demo/README.md) to run it on your computer and open it from your phone.
@@ -406,6 +432,7 @@ python scripts/eval_mp16_rerank.py --save-model   # results/mp16_rerank/summary.
 - Calibrate the StreetCLIP confidence so it means something on everyday photos.
 - Make the MP16 lookup fast: an approximate index (e.g. IVF-PQ) small enough for RAM would turn its ~1.5 min per photo into milliseconds.
 - A fast search index (e.g. FAISS) to cut the lookup from seconds to milliseconds.
+- Document collections: exact-property matching (satellite or aerial tiles of the guessed city, matched against roof and garden shapes), a higher-resolution OCR pass for small labels, and learning the view-joining threshold from labelled collections.
 
 ## Project layout
 
@@ -420,7 +447,11 @@ src/geolocate/
   clues.py     GeoGuessr-style clue reading with a local vision-language model (Qwen3.5)
   zoom.py      zoom in: rerank the top guesses with nearby Mapillary street photos
   mapillary.py Mapillary API client with an on-disk cache
-  megaloc.py   loader for the MegaLoc place recognition model (not yet used)
+  megaloc.py   loader for the MegaLoc place recognition model (groups photos of the same place)
+  collection.py the `geolocate-collection` command: PDFs -> masked photos -> groups -> city guesses
+  masking.py   masks every person with solid grey before a photo is saved or shown
+  doc_clues.py place names, countries, dates (and an address count) from document text
+  photo_text.py read text inside photos: Tesseract OCR or the local Qwen3.5 VLM
   mp16.py      Flickr lookup with G3's MP16 index: memory-mapped search, G3 query encoder, MP16Locator
   mp16_rerank.py learned reranker for auto + MP16 (mp16_rerank.npz = weights)
   geo.py       distances, GeoGuessr score, reverse geocoding, map links
@@ -448,6 +479,8 @@ tests/               unit tests (run with `pytest`)
 - OSV-5M: Astruc et al., CVPR 2024 (images CC-BY-SA, from Mapillary).
 - Chipoint v2: Chiikabu Labs, street-photo gallery and projection heads (MIT).
 - SigLIP2: Tschannen et al., 2025 (Apache-2.0).
+- Mask2Former: Cheng et al., CVPR 2022 (MIT), COCO instance weights via Hugging Face.
+- MegaLoc: Berton & Masone, CVPR 2025 Workshops (MIT).
 - Qwen3.5: Qwen team, Alibaba, 2026 (Apache-2.0).
 - Im2GPS: Hays & Efros, CVPR 2008; ground truth via GeoEstimation (Müller-Budack et al., ECCV 2018).
 - Reverse geocoding: GeoNames via `reverse_geocoder`.
