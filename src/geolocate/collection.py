@@ -125,7 +125,7 @@ def extract(inputs, out: Path, masker, s: CollectionSettings, ocr=None, photo_re
 
     manifest_path = out / "manifest.json"
     if manifest_path.exists():
-        m = json.loads(manifest_path.read_text())
+        m = json.loads(manifest_path.read_text(encoding="utf-8"))
         done = set(m["docs"])
     else:
         m, done = {"docs": [], "photos": [], "pages": {}, "skipped": 0}, set()
@@ -177,7 +177,7 @@ def extract(inputs, out: Path, masker, s: CollectionSettings, ocr=None, photo_re
             with Image.open(path) as im:
                 add(im.convert("RGB"), key, None)
         m["docs"].append(key)
-        manifest_path.write_text(json.dumps(m, indent=1, ensure_ascii=False))  # resume point per document
+        manifest_path.write_text(json.dumps(m, indent=1, ensure_ascii=False), encoding="utf-8")  # resume point per document
     return m
 
 
@@ -270,11 +270,22 @@ def group_text(m, members, s: CollectionSettings) -> TextClues:
 # --- 5. Geolocation ------------------------------------------------------------------
 
 
+# Evidence cache file per method. Bump the name when a method's evidence changes, so an
+# old cache is never reused by mistake (mp16 v1 took MP16Locator's top 20 for every photo).
+EVIDENCE_CACHE = {"auto": "evidence_auto.npz", "mp16": "evidence_mp16v2.npz"}
+
+
 def photo_evidence(m, out: Path, method: str, log=print) -> dict[str, Evidence]:
-    """Candidate points per photo, cached in out/cache/evidence_<method>.npz."""
+    """Candidate points per photo, cached in out/cache/ (EVIDENCE_CACHE).
+
+    Both methods use geolocate-place's evidence (SamePlaceLocator), so the two tools
+    behave the same: with "mp16", everyday photos mix the MP16 reranker's candidates
+    half and half with auto's broad cloud, and street photos keep auto."""
     from PIL import Image
 
-    cache = out / "cache" / f"evidence_{method}.npz"
+    if method not in EVIDENCE_CACHE:
+        raise ValueError(f"unknown method {method!r}")
+    cache = out / "cache" / EVIDENCE_CACHE[method]
     have: dict[str, Evidence] = {}
     if cache.exists():
         z = np.load(cache, allow_pickle=True)
@@ -284,20 +295,9 @@ def photo_evidence(m, out: Path, method: str, log=print) -> dict[str, Evidence]:
     if todo:
         log(f"Geolocating {len(todo)} photos with method {method!r}...")
         images = [Image.open(out / p["file"]).convert("RGB") for p in todo]
-        if method == "auto":
-            from .same_place import SamePlaceLocator
+        from .same_place import SamePlaceLocator
 
-            evs = SamePlaceLocator().evidence(images)
-        elif method == "mp16":
-            from .mp16 import MP16Locator
-
-            evs = []
-            for guesses in MP16Locator().predict(images, top_k=20):
-                ll = np.array([[g.lat, g.lon] for g in guesses], float)
-                w = np.array([g.prob for g in guesses], float)
-                evs.append(Evidence(ll, w / w.sum(), guesses[0].method or "mp16"))
-        else:
-            raise ValueError(f"unknown method {method!r}")
+        evs = SamePlaceLocator(method=method).evidence(images)
         for p, e in zip(todo, evs):
             have[p["id"]] = e
         cache.parent.mkdir(exist_ok=True)
@@ -494,7 +494,7 @@ def write_report(m, groups, out: Path, method: str):
         "pages: a group with a weak guess (an indoor floor, a close-up) was often taken at the same place as its "
         "neighbour.",
     ]
-    (out / "report.md").write_text("\n".join(lines) + "\n")
+    (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 # --- Pipeline ------------------------------------------------------------------------
@@ -522,7 +522,7 @@ def run(inputs, out, method: str = "auto", settings: CollectionSettings = Collec
             log(f"   (no OCR for scanned pages: {e})")
     from .photo_text import make_reader
 
-    needs = any(f.name not in set(json.loads((out / "manifest.json").read_text())["docs"])
+    needs = any(f.name not in set(json.loads((out / "manifest.json").read_text(encoding="utf-8"))["docs"])
                 for f in files) if (out / "manifest.json").exists() else True
     masker = PersonMasker() if needs else None
     reader = make_reader(photo_text) if needs else None
@@ -565,7 +565,7 @@ def run(inputs, out, method: str = "auto", settings: CollectionSettings = Collec
     for g, idx in zip(groups, idx_groups):
         g["next_to"] = [h["id"] for h, jdx in zip(groups, idx_groups)
                         if h is not g and touching([photos[i] for i in idx], [photos[j] for j in jdx])]
-    (out / "groups.json").write_text(json.dumps(groups, indent=1, ensure_ascii=False))
+    (out / "groups.json").write_text(json.dumps(groups, indent=1, ensure_ascii=False), encoding="utf-8")
     write_report(m, groups, out, method)
     log(f"Done: {out / 'report.md'}")
     return groups
