@@ -13,6 +13,10 @@ Saves <data>/auto_candidates.npz with, for every photo:
 - nn_idx, nn_sims: the street-photo lookup's 64 nearest gallery photos
 - top_idx, top_p, country_p: GeoCLIP's top-1000 points and StreetCLIP's country probabilities
 Both methods are saved for every photo, whichever the router picks.
+
+Resumable: each batch is saved to <data>/auto_candidates_parts/ as soon as it
+is done, and a re-run skips batches already there (keep the same
+--batch-size). The parts are merged into the .npz at the end.
 """
 
 from __future__ import annotations
@@ -43,22 +47,25 @@ def main() -> None:
 
     auto = AutoLocator()
     keys = ("street_p", "nn_idx", "nn_sims", "top_idx", "top_p", "country_p")
-    parts: dict[str, list] = {k: [] for k in keys}
-    for s in tqdm(range(0, len(labels), args.batch_size), desc=f"auto on {data.name}"):
+    part_dir = data / "auto_candidates_parts"
+    part_dir.mkdir(exist_ok=True)
+    starts = list(range(0, len(labels), args.batch_size))
+    todo = [s for s in starts if not (part_dir / f"{s:07d}_{args.batch_size}.npz").exists()]
+    print(f"{len(starts) - len(todo)} of {len(starts)} batches already done")
+    for s in tqdm(todo, desc=f"auto on {data.name}"):
         ims = [Image.open(data / "images" / f"{i}.jpg") for i in labels.id[s : s + args.batch_size]]
         queries, pooled = auto.street.embed(ims, with_pooled=True)
-        parts["street_p"].append(street_probability(pooled.numpy(), auto.w, auto.b))
         idx, sims = auto.street.search(queries)
-        parts["nn_idx"].append(idx)
-        parts["nn_sims"].append(sims)
         ti, tp, cp = auto.everyday.predict_raw(ims)
-        parts["top_idx"].append(ti)
-        parts["top_p"].append(tp)
-        parts["country_p"].append(cp)
+        batch = dict(street_p=street_probability(pooled.numpy(), auto.w, auto.b), nn_idx=idx, nn_sims=sims, top_idx=ti, top_p=tp, country_p=cp)
+        f = part_dir / f"{s:07d}_{args.batch_size}.npz"
+        np.savez(f.with_suffix(".tmp.npz"), **{k: np.asarray(v) for k, v in batch.items()})
+        f.with_suffix(".tmp.npz").replace(f)  # a batch is either fully saved or not at all
         for im in ims:
             im.close()
 
-    arrays = {k: np.concatenate(v) for k, v in parts.items()}
+    loaded = [np.load(part_dir / f"{s:07d}_{args.batch_size}.npz") for s in starts]
+    arrays = {k: np.concatenate([b[k] for b in loaded]) for k in keys}
     np.savez_compressed(
         out,
         ids=labels.id.to_numpy().astype(str),

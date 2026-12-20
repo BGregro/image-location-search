@@ -1,0 +1,158 @@
+{
+  "im2gps3k": {
+    "street_share": 0.006,
+    "all": {
+      "auto": {
+        "images": 2997,
+        "geoguessr_avg_score": 3482,
+        "median_km": 213.6,
+        "country_match": 0.677,
+        "within_1km": 0.133,
+        "within_25km": 0.328,
+        "within_200km": 0.492,
+        "within_750km": 0.68,
+        "within_2500km": 0.84
+      },
+      "streetclip": {
+        "images": 2997,
+        "geoguessr_avg_score": 3483,
+        "median_km": 208.1,
+        "country_match": 0.677,
+        "within_1km": 0.133,
+        "within_25km": 0.328,
+        "within_200km": 0.492,
+        "within_750km": 0.681,
+        "within_2500km": 0.84
+      },
+      "geoclip": {
+        "images": 2997,
+        "geoguessr_avg_score": 3406,
+        "median_km": 240.9,
+        "country_match": 0.653,
+        "within_1km": 0.131,
+        "within_25km": 0.322,
+        "within_200km": 0.481,
+        "within_750km": 0.666,
+        "within_2500km": 0.823
+      },
+      "retrieval": {
+        "images": 2997,
+        "geoguessr_avg_score": 2776,
+        "median_km": 633.9,
+        "country_match": 0.497,
+        "within_1km": 0.058,
+        "within_25km": 0.264,
+        "within_200km": 0.367,
+        "within_750km": 0.522,
+        "within_2500km": 0.702
+      },
+      "auto_geoguessr_95ci": [
+        3416.6,
+        3544.0
+      ]
+    },
+    "outdoor (prob_indoor < 0.5)": {
+      "auto": {
+        "images": 2467,
+        "geoguessr_avg_score": 3632,
+        "median_km": 151.4,
+        "country_match": 0.697,
+        "within_1km": 0.144,
+        "within_25km": 0.354,
+        "within_200km": 0.533,
+        "within_750km": 0.719,
+        "within_2500km": 0.859
+      },
+      "streetclip": {
+        "images": 2467,
+        "geoguessr_avg_score": 3634,
+        "median_km": 151.4,
+        "country_match": 0.697,
+        "within_1km": 0.144,
+        "within_25km": 0.354,
+        "within_200km": 0.533,
+        "within_750km": 0.72,
+        "within_2500km": 0.859
+      },
+      "geoclip": {
+        "images": 2467,
+        "geoguessr_avg_score": 3568,
+        "median_km": 165.4,
+        "country_match": 0.673,
+        "within_1km": 0.142,
+        "within_25km": 0.351,
+        "within_200km": 0.523,
+        "within_750km": 0.707,
+        "within_2500km": 0.846
+      },
+      "retrieval": {
+        "images": 2467,
+        "geoguessr_avg_score": 3008,
+        "median_km": 428.3,
+        "country_match": 0.543,
+        "within_1km": 0.065,
+        "within_25km": 0.294,
+        "within_200km": 0.415,
+        "within_750km": 0.58,
+        "within_2500km": 0.739
+      },
+      "auto_geoguessr_95ci": [
+        3568.4,
+        3697.6
+      ]
+    }
+  },
+  "im2gps": {
+    "street_share": 0.008,
+    "all": {
+      "auto": {
+        "images": 237,
+        "geoguessr_avg_score": 4005,
+        "median_km": 85.5,
+        "country_match": 0.768,
+        "within_1km": 0.173,
+        "within_25km": 0.422,
+        "within_200km": 0.612,
+        "within_750km": 0.814,
+        "within_2500km": 0.932
+      },
+      "streetclip": {
+        "images": 237,
+        "geoguessr_avg_score": 3991,
+        "median_km": 86.0,
+        "country_match": 0.764,
+        "within_1km": 0.173,
+        "within_25km": 0.418,
+        "within_200km": 0.603,
+        "within_750km": 0.81,
+        "within_2500km": 0.932
+      },
+      "geoclip": {
+        "images": 237,
+        "geoguessr_avg_score": 3831,
+        "median_km": 88.6,
+        "country_match": 0.743,
+        "within_1km": 0.173,
+        "within_25km": 0.418,
+        "within_200km": 0.595,
+        "within_750km": 0.768,
+        "within_2500km": 0.895
+      },
+      "retrieval": {
+        "images": 237,
+        "geoguessr_avg_score": 3392,
+        "median_km": 217.0,
+        "country_match": 0.629,
+        "within_1km": 0.093,
+        "within_25km": 0.346,
+        "within_200km": 0.494,
+        "within_750km": 0.65,
+        "within_2500km": 0.823
+      },
+      "auto_geoguessr_95ci": [
+        3825.5,
+        4182.9
+      ]
+    }
+  }
+}

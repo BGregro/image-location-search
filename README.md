@@ -14,10 +14,15 @@ Two test sets: **500 street-level photos** (OSV-5M) and **237 everyday photos** 
 | **Auto: picks one of the two above per photo (default)** | **3,952 · 86 km** | **4,005 · 86 km** | 3-4 s/img |
 | Auto + clue reading (opt-in, `--method clues`) | +51 points on 184 of the photos* | same as auto | ~35 s/img |
 | Auto + zoom in (opt-in, `--method zoom`) | no gain: -59 points on 200 of the photos† | no gain: +1 point on 200 of the photos† | ~70-95 s/img the first time (network) |
+| Auto + MP16 Flickr lookup (opt-in, `--method mp16`) | unchanged (street weight 0) | +7 on Im2GPS; **+15 on 2,467 outdoor im2gps3k photos**‡ | 6.5 s/img in batches, ~1.5 min for one photo |
 
 \* Measured on a 184-photo subset, see [Clue reading](#clue-reading-geoguessr-style-clues-with-a-local-ai).
 
 † Measured on 200 photos per set; neither change is outside chance, see [Zoom in](#zoom-in-compare-with-nearby-mapillary-photos).
+
+‡ 95% range +7.9 to +22.6, see [Flickr lookup](#flickr-lookup-with-g3s-mp16-index-opt-in---method-mp16).
+
+On a bigger everyday set, im2gps3k (2,997 photos), auto scores 3,482 (3,632 on its 2,467 outdoor photos), see [im2gps3k](#a-bigger-everyday-test-im2gps3k-2997-photos).
 
 ## How it works
 
@@ -291,11 +296,74 @@ python scripts/zoom_ceiling.py --data data/osv5m_sample --limit 200 --guesses 2 
 python scripts/zoom_ceiling.py --data data/osv5m_sample --limit 200 --guesses 5
 ```
 
+### A bigger everyday test: im2gps3k (2,997 photos)
+
+With 237 Im2GPS photos, auto's average has a 95% range of about ±179 points, too wide to see small changes. [im2gps3k](https://github.com/Applied-Machine-Learning-Lab/G3) has 2,997 Flickr photos. Its labels (from [G3-checkpoint](https://huggingface.co/Jia-py/G3-checkpoint)) include a Places365 indoor probability, so there is also an **outdoor subset** (`Prob_indoor` < 0.5, 2,467 photos).
+
+| im2gps3k | GeoGuessr avg | Median km | Country | ≤1 km | ≤25 km | ≤200 km | ≤750 km | ≤2,500 km |
+|---|---|---|---|---|---|---|---|---|
+| **auto, all 2,997** | **3,482** (±64) | 214 | 67.7% | 13.3% | 32.8% | 49.2% | 68.0% | 84.0% |
+| GeoCLIP + StreetCLIP, all | 3,483 | 208 | 67.7% | 13.3% | 32.8% | 49.2% | 68.1% | 84.0% |
+| GeoCLIP, all | 3,406 | 241 | 65.3% | 13.1% | 32.2% | 48.1% | 66.6% | 82.3% |
+| street-photo lookup, all | 2,776 | 634 | 49.7% | 5.8% | 26.4% | 36.7% | 52.2% | 70.2% |
+| **auto, outdoor 2,467** | **3,632** (±65) | 151 | 69.7% | 14.4% | 35.4% | 53.3% | 71.9% | 85.9% |
+| GeoCLIP + StreetCLIP, outdoor | 3,634 | 151 | 69.7% | 14.4% | 35.4% | 53.3% | 72.0% | 85.9% |
+| GeoCLIP, outdoor | 3,568 | 165 | 67.3% | 14.2% | 35.1% | 52.3% | 70.7% | 84.6% |
+| street-photo lookup, outdoor | 3,008 | 428 | 54.3% | 6.5% | 29.4% | 41.5% | 58.0% | 73.9% |
+
+**What this tells us:**
+- im2gps3k is harder than Im2GPS: auto scores 3,482 here against 4,005 on the 237 photos.
+- The router sends 99% of these photos to GeoCLIP + StreetCLIP, so auto and that method are the same within a few points. The street-photo lookup is ~700 points worse on these photos, so routing them away from it is right.
+- The 95% range is now ±64 points, small enough to measure an improvement of ~100 points on everyday photos.
+- Cost: about 5 s per photo to cache auto's candidates on this CPU (2,997 photos in 5 hours, partly sharing the CPU with other jobs).
+
+```bash
+python scripts/prepare_im2gps3k.py                     # labels + 477 MB of images (resumable)
+python scripts/cache_candidates.py --data data/im2gps3k  # ~4-5 h on CPU, resumable per batch
+python scripts/eval_everyday.py --data data/im2gps3k data/im2gps --out results/im2gps3k
+```
+
+#### Flickr lookup with G3's MP16 index (opt-in, `--method mp16`)
+
+The street-photo lookup searches Mapillary street photos. For everyday photos, a gallery of *Flickr* photos should fit better. [G3](https://github.com/Applied-Machine-Learning-Lab/G3) publishes such an index: `g3.index` holds 4.1M MP16-Pro photo vectors (38 GB) and comes with its query encoder `g3.pth`. The photos' coordinates are in the gated [MP16-Pro dataset](https://huggingface.co/datasets/Jia-py/MP16-Pro). `src/geolocate/mp16.py` rebuilds G3's query vector (CLIP ViT-L/14 plus two learned projections, 2304-d). It memory-maps the index and searches it in one chunked pass for all photos, with no faiss.
+
+**Checks** ([`results/mp16/checks.md`](results/mp16/checks.md)):
+- Our vectors find G3's own neighbours: on im2gps3k the top-5 overlap with G3's published neighbour ids is 98.3%.
+- The top neighbour is within 25 km of the truth for 33.8% of im2gps3k photos, against 0.4% for a random MP16 photo. On street photos it's 1.0%.
+- No test photo is in the gallery.
+
+**Combining it with auto:** auto's top 5 and the lookup's top 5 vote clusters become candidates. Each candidate is scored as score = auto's probability nearby + w × the lookup's vote share within 25 km, where w is set separately for street and everyday photos. With w = 0 this is exactly auto. The table shows 2-fold cross-validation, so no photo helps choose its own weight. The shipped setting is everyday weight 0.2, tuned on im2gps3k, and street weight 0, tuned on OSV-5M; both folds on im2gps3k picked 0.2.
+
+| GeoGuessr avg (median km) | im2gps3k outdoor (2,467) | im2gps3k all (2,997) | Im2GPS (237) | OSV-5M street (500) |
+|---|---|---|---|---|
+| auto | 3,632 (151) | 3,482 (214) | 4,005 (86) | 3,953 (86) |
+| MP16 lookup alone | 3,423 (188) | 3,242 (278) | 3,681 (47) | 2,179 (1,188) |
+| **auto + MP16** | **3,647 (138)** | **3,495 (202)** | **4,012 (77)** | 3,953 (86)* |
+| gain, 95% range | **+15.0 (+7.9 to +22.6)** | +13.3 (+7.2 to +20.3) | +6.9 (−5.8 to +20.5) | 0* |
+
+\* With the shipped setting (street weight 0) street photos are unchanged. Tuned by 2-fold CV inside the OSV-5M sample alone, one fold picked everyday weight 1.5 for its 6 everyday-routed photos, which cost −3.8 points (−9.4 to 0.0).
+
+**What this tells us:**
+- The lookup alone is worse on average, but it's the best method at city level: 37.9% of outdoor im2gps3k photos within 25 km, against 35.4% for auto. On Im2GPS its median error is 47 km, against auto's 86 km.
+- Combined, it lifts auto by +15 points on outdoor everyday photos, and the 95% range is above 0. It is a real but small gain, mostly from moving guesses that were already in the right region onto the right city (within 25 km: 35.4% → 37.2%; median 151 → 138 km).
+- It costs a lot: ~40 GB of downloads, a Hugging Face login with the MP16-Pro terms accepted, and one pass over the 38 GB index per call. That's 6.5 s per photo in a batch of 237 (auto: 3–4 s), or ~1.5 minutes for a single photo on this laptop. So it is opt-in and `auto` stays the default.
+
+```bash
+hf auth login                           # after accepting the terms at huggingface.co/datasets/Jia-py/MP16-Pro
+python scripts/download_mp16.py         # g3.pth, g3.index (38 GB) and the MP16-Pro metadata, resumable
+python scripts/cache_mp16.py encode     # G3 query vectors for im2gps3k, im2gps, osv5m_sample
+python scripts/cache_mp16.py search     # one pass over the index, top-50 -> <data>/mp16_neighbours.jsonl (~12 min)
+python scripts/cache_mp16.py check      # overlap with G3's neighbours, near-truth vs chance
+python scripts/eval_mp16.py             # results/mp16/summary.md
+geolocate photo.jpg --method mp16       # use it
+```
+
 ## Ideas for next steps
 
 - Use Chipoint's photo gallery (14.5M Flickr photos) for everyday photos too, if its image model can be identified (likely DINOv3, which needs accepting Meta's licence).
 - Clue reading with a bigger vision-language model on a GPU (Qwen3.5-9B or larger), and reading street names or shop names to search maps for the exact street.
 - Calibrate the StreetCLIP confidence so it means something on everyday photos.
+- Make the MP16 lookup fast: an approximate index (e.g. IVF-PQ) small enough for RAM would turn its ~1.5 min per photo into milliseconds.
 - A fast search index (e.g. FAISS) to cut the lookup from seconds to milliseconds.
 
 ## Project layout
@@ -312,17 +380,21 @@ src/geolocate/
   zoom.py      zoom in: rerank the top guesses with nearby Mapillary street photos
   mapillary.py Mapillary API client with an on-disk cache
   megaloc.py   loader for the MegaLoc place recognition model (not yet used)
+  mp16.py      Flickr lookup with G3's MP16 index: memory-mapped search, G3 query encoder, MP16Locator
   geo.py       distances, GeoGuessr score, reverse geocoding, map links
   cli.py       the `geolocate` command
 scripts/
   prepare_osv5m.py   download the street-photo evaluation sample
   prepare_im2gps.py  download the everyday-photo test set
-  evaluate.py        score a method (--method auto | retrieval | streetclip | geoclip | clip)
+  prepare_im2gps3k.py download im2gps3k (2,997 everyday photos, with an outdoor subset)
+  evaluate.py        score a method (--method auto | mp16 | retrieval | streetclip | geoclip | clip)
   train_router.py    train the street/everyday classifier
   tune_rerank.py     choose reranking weights on a separate tuning sample
   cache_candidates.py / cache_clues.py / eval_clues.py   measure clue reading
   cache_zoom.py / eval_zoom.py                            measure zoom in
   zoom_ceiling.py                                         can exact-place matching help? (Mapillary photos near the truth)
+  eval_everyday.py                                        score auto and its parts on everyday photos (all / outdoor)
+  download_mp16.py / cache_mp16.py / eval_mp16.py         Flickr lookup with G3's MP16 index
 tests/               unit tests (run with `pytest`)
 ```
 
@@ -338,3 +410,5 @@ tests/               unit tests (run with `pytest`)
 - Reverse geocoding: GeoNames via `reverse_geocoder`.
 - Mapillary: street-level imagery, CC BY-SA 4.0.
 - MegaLoc: Berton & Masone, *MegaLoc: One Retrieval to Place Them All*, CVPR 2025 Workshops (MIT license).
+- G3: Jia et al., *G3: An Effective and Adaptive Framework for Worldwide Geolocalization Using Large Multi-Modality Models*, NeurIPS 2024 (index and encoder from Jia-py/G3-checkpoint; MP16-Pro metadata from the gated Jia-py/MP16-Pro dataset, under its own terms).
+- im2gps3k: Vo, Jacobs, Hays, ICCV 2017; labels with Places365 scene probabilities via GeoEstimation and G3.

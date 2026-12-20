@@ -8,6 +8,7 @@ distance thresholds, country hit rate, and the average GeoGuessr score.
     python scripts/evaluate.py --method retrieval --out results/retrieval
     python scripts/evaluate.py --data data/im2gps --name "Im2GPS (everyday photos)" --method retrieval --out results/im2gps/retrieval
     python scripts/evaluate.py --method zoom --limit 200 --out results/zoom/end_to_end   # needs MAPILLARY_TOKEN
+    python scripts/evaluate.py --method mp16 --data data/im2gps --batch-size 256 --out results/mp16/end_to_end
 
 EXIF is ignored here: OSV-5M photos have none, and we want to measure the model.
 """
@@ -34,6 +35,7 @@ METHODS = {
     "auto": "Auto: street-photo lookup or GeoCLIP + StreetCLIP, chosen per photo",
     "clues": "Auto + clue reading (local Qwen3.5 VLM country prior)",
     "zoom": "Auto + zoom in (nearby Mapillary street photos rerank the top guesses)",
+    "mp16": "Auto + MP16 lookup (4.1M Flickr photos, G3's index)",
     "retrieval": "Chipoint v2 similar-photo lookup (SigLIP2 so400m + giant)",
     "geoclip": "GeoCLIP baseline",
     "clip": "GeoCLIP + CLIP country reranking",
@@ -95,6 +97,10 @@ def main() -> None:
         from geolocate.zoom import ZoomLocator
 
         locator = ZoomLocator()
+    elif args.method == "mp16":
+        from geolocate.mp16 import MP16Locator
+
+        locator = MP16Locator()  # reads the 38 GB index once per batch: use a large --batch-size
     elif args.method == "retrieval":
         locator = RetrievalLocator()
     elif args.method == "geoclip":
