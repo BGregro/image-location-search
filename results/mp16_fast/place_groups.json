@@ -1,0 +1,201 @@
+{
+  "groups": 626,
+  "sizes": {
+    "2": 322,
+    "3": 142,
+    "4": 56,
+    "5": 106
+  },
+  "all groups": {
+    "place, auto (default)": {
+      "images": 626,
+      "geoguessr_avg_score": 4106,
+      "median_km": 21.6,
+      "within_1km": 0.117,
+      "within_25km": 0.524,
+      "within_200km": 0.668,
+      "within_750km": 0.827,
+      "within_2500km": 0.915
+    },
+    "place, mp16": {
+      "images": 626,
+      "geoguessr_avg_score": 4134,
+      "median_km": 15.5,
+      "within_1km": 0.192,
+      "within_25km": 0.537,
+      "within_200km": 0.692,
+      "within_750km": 0.832,
+      "within_2500km": 0.915
+    },
+    "place, mp16 (share 0.5)": {
+      "images": 626,
+      "geoguessr_avg_score": 4192,
+      "median_km": 18.7,
+      "within_1km": 0.147,
+      "within_25km": 0.562,
+      "within_200km": 0.712,
+      "within_750km": 0.845,
+      "within_2500km": 0.922
+    },
+    "single photo, auto": {
+      "images": 626,
+      "geoguessr_avg_score": 3529,
+      "median_km": 182.5,
+      "within_1km": 0.139,
+      "within_25km": 0.358,
+      "within_200km": 0.511,
+      "within_750km": 0.688,
+      "within_2500km": 0.85
+    },
+    "single photo, mp16": {
+      "images": 626,
+      "geoguessr_avg_score": 3603,
+      "median_km": 114.7,
+      "within_1km": 0.15,
+      "within_25km": 0.43,
+      "within_200km": 0.542,
+      "within_750km": 0.708,
+      "within_2500km": 0.848
+    },
+    "place, mp16 vs place, auto (default)": {
+      "gain": 28.8,
+      "ci95_photographers": [
+        -44.9,
+        94.9
+      ],
+      "ci95_groups": [
+        -44.8,
+        107.2
+      ]
+    },
+    "place, mp16 (share 0.5) vs place, auto (default)": {
+      "gain": 86.1,
+      "ci95_photographers": [
+        32.3,
+        139.3
+      ],
+      "ci95_groups": [
+        24.5,
+        152.6
+      ]
+    },
+    "place, mp16 (share 0.5) vs single photo, mp16": {
+      "gain": 589.0,
+      "ci95_photographers": [
+        458.8,
+        746.3
+      ],
+      "ci95_groups": [
+        471.3,
+        711.0
+      ]
+    },
+    "place, auto (default) vs single photo, auto": {
+      "gain": 576.5,
+      "ci95_photographers": [
+        452.0,
+        721.7
+      ],
+      "ci95_groups": [
+        453.5,
+        701.7
+      ]
+    }
+  },
+  "groups of outdoor photos only": {
+    "place, auto (default)": {
+      "images": 407,
+      "geoguessr_avg_score": 4141,
+      "median_km": 23.3,
+      "within_1km": 0.123,
+      "within_25km": 0.509,
+      "within_200km": 0.686,
+      "within_750km": 0.843,
+      "within_2500km": 0.914
+    },
+    "place, mp16": {
+      "images": 407,
+      "geoguessr_avg_score": 4151,
+      "median_km": 18.5,
+      "within_1km": 0.179,
+      "within_25km": 0.528,
+      "within_200km": 0.715,
+      "within_750km": 0.835,
+      "within_2500km": 0.912
+    },
+    "place, mp16 (share 0.5)": {
+      "images": 407,
+      "geoguessr_avg_score": 4179,
+      "median_km": 20.0,
+      "within_1km": 0.152,
+      "within_25km": 0.541,
+      "within_200km": 0.717,
+      "within_750km": 0.845,
+      "within_2500km": 0.914
+    },
+    "single photo, auto": {
+      "images": 407,
+      "geoguessr_avg_score": 3642,
+      "median_km": 136.9,
+      "within_1km": 0.138,
+      "within_25km": 0.364,
+      "within_200km": 0.548,
+      "within_750km": 0.713,
+      "within_2500km": 0.87
+    },
+    "single photo, mp16": {
+      "images": 407,
+      "geoguessr_avg_score": 3724,
+      "median_km": 100.6,
+      "within_1km": 0.145,
+      "within_25km": 0.428,
+      "within_200km": 0.577,
+      "within_750km": 0.737,
+      "within_2500km": 0.872
+    },
+    "place, mp16 vs place, auto (default)": {
+      "gain": 9.7,
+      "ci95_photographers": [
+        -61.4,
+        72.5
+      ],
+      "ci95_groups": [
+        -71.5,
+        93.0
+      ]
+    },
+    "place, mp16 (share 0.5) vs place, auto (default)": {
+      "gain": 38.5,
+      "ci95_photographers": [
+        -22.0,
+        93.2
+      ],
+      "ci95_groups": [
+        -25.8,
+        103.7
+      ]
+    },
+    "place, mp16 (share 0.5) vs single photo, mp16": {
+      "gain": 455.4,
+      "ci95_photographers": [
+        320.1,
+        609.8
+      ],
+      "ci95_groups": [
+        318.0,
+        593.4
+      ]
+    },
+    "place, auto (default) vs single photo, auto": {
+      "gain": 499.0,
+      "ci95_photographers": [
+        366.8,
+        649.8
+      ],
+      "ci95_groups": [
+        351.8,
+        641.7
+      ]
+    }
+  }
+}

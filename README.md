@@ -14,7 +14,7 @@ Two test sets: **500 street-level photos** (OSV-5M) and **237 everyday photos** 
 | **Auto: picks one of the two above per photo (default)** | **3,952 · 86 km** | **4,005 · 86 km** | 3-4 s/img |
 | Auto + clue reading (opt-in, `--method clues`) | +51 points on 184 of the photos* | same as auto | ~35 s/img |
 | Auto + zoom in (opt-in, `--method zoom`) | no gain: -59 points on 200 of the photos† | no gain: +1 point on 200 of the photos† | ~70-95 s/img the first time (network) |
-| Auto + MP16 Flickr lookup (opt-in, `--method mp16`) | unchanged (street photos keep auto) | +64 on Im2GPS; **+75 on 2,467 outdoor im2gps3k photos**‡ | 7-10 s/img in batches, ~1.5 min for one photo |
+| Auto + MP16 Flickr lookup (opt-in, `--method mp16`) | unchanged (street photos keep auto) | +64 on Im2GPS; **+75 on 2,467 outdoor im2gps3k photos**‡ | 6-10 s/img (auto's models plus ~2 s for the lookup) |
 
 \* Measured on a 184-photo subset, see [Clue reading](#clue-reading-geoguessr-style-clues-with-a-local-ai).
 
@@ -92,6 +92,8 @@ geolocate-place folder_of_photos/ --json
 ```
 
 It prints one combined guess, then how well each photo fits it. A photo that points somewhere else entirely (wrong place, or a close-up the model can't read) is marked "doesn't fit" and has little say, so one odd photo doesn't drag the guess away. If any photo has GPS metadata, that position is used and the other photos are checked against it. From Python: `from geolocate.same_place import locate_same_place`.
+
+`geolocate-place --method mp16` uses the Flickr lookup with its learned reranker for photos the router calls everyday photos; street photos keep auto. It needs the MP16 files (see [Flickr lookup](#flickr-lookup-with-g3s-mp16-index-opt-in---method-mp16)). On 626 groups of 2–5 im2gps3k photos by one photographer within 1 km, it scores **4,192 against 4,106** for plain `geolocate-place`. That's +86, with a 95% range of +32 to +139 when resampling photographers. On groups of outdoor photos only, the gain is +39 (−22 to +93), so it stays opt-in. Details: [`results/mp16_fast/summary.md`](results/mp16_fast/summary.md).
 
 On 200 test places with 5 photos each (OSV-5M, see [results/same_place/](results/same_place/README.md)):
 
@@ -346,11 +348,12 @@ The street-photo lookup searches Mapillary street photos. For everyday photos, a
 **What this tells us:**
 - The lookup alone is worse on average, but it's the best method at city level: 37.9% of outdoor im2gps3k photos within 25 km, against 35.4% for auto. On Im2GPS its median error is 47 km, against auto's 86 km.
 - Combined, it lifts auto by +15 points on outdoor everyday photos, and the 95% range is above 0. It is a real but small gain, mostly from moving guesses that were already in the right region onto the right city (within 25 km: 35.4% → 37.2%; median 151 → 138 km).
-- It costs a lot: ~40 GB of downloads, a Hugging Face login with the MP16-Pro terms accepted, and one pass over the 38 GB index per call. That's 6.5 s per photo in a batch of 237 (auto: 3–4 s), or ~1.5 minutes for a single photo on this laptop. So it is opt-in and `auto` stays the default.
+- It costs ~40 GB of downloads and a Hugging Face login with the MP16-Pro terms accepted. The search itself used to read the whole 38 GB index per call (~1.5 min, and it crowded out RAM). It now uses a compact copy, see [Fast MP16 lookup](#fast-mp16-lookup-compact-index): about 2 s for one photo, 5.4 GB of RAM. It stays opt-in, and `auto` stays the default.
 
 ```bash
 hf auth login                           # after accepting the terms at huggingface.co/datasets/Jia-py/MP16-Pro
 python scripts/download_mp16.py         # g3.pth, g3.index (38 GB) and the MP16-Pro metadata, resumable
+python scripts/build_mp16_compact.py    # compact copy for fast searches (~3 min, 4.2 GB)
 python scripts/cache_mp16.py encode     # G3 query vectors for im2gps3k, im2gps, osv5m_sample
 python scripts/cache_mp16.py search     # one pass over the index, top-50 -> <data>/mp16_neighbours.jsonl (~12 min)
 python scripts/cache_mp16.py check      # overlap with G3's neighbours, near-truth vs chance
@@ -399,12 +402,29 @@ pip install scikit-learn                          # evaluation only; the shipped
 python scripts/eval_mp16_rerank.py --save-model   # results/mp16_rerank/summary.md, src/geolocate/mp16_rerank.npz
 ```
 
+##### Fast MP16 lookup (compact index)
+
+A full scan of the 38 GB index took ~1.5 minutes per call, and on a 14-photo test it filled the RAM (75 minutes in all). `scripts/build_mp16_compact.py` builds, once and in ~3 minutes, a compact copy: PCA to 512 dimensions, float16, 4.2 GB, kept in RAM. A search takes the top 1,000 rows from it in one pass for all photos, then rescores those rows exactly with the original vectors.
+
+The check against the full scan passes:
+- **Neighbours:** top-50 neighbours identical for 100% of photos on all three test sets.
+- **Scores:** reranker scores within 1 point.
+- **Speed:** index search ~2 s for one photo, 0.9 s for 14 photos.
+- **Memory:** peak RAM 5.4 GB.
+- **End to end:** `geolocate-place --method mp16` on 14 photos took 79 s instead of ~75 min.
+
+`--method mp16` uses the compact copy when it exists; `MP16Settings(exact=True)` keeps the full scan. Details: [`results/mp16_fast/summary.md`](results/mp16_fast/summary.md).
+
+```bash
+python scripts/build_mp16_compact.py              # once, ~3 min, 4.2 GB in ~/.cache/geolocate/g3
+python scripts/check_mp16_compact.py              # compare with the full scan, time it
+```
+
 ## Ideas for next steps
 
 - Use Chipoint's photo gallery (14.5M Flickr photos) for everyday photos too, if its image model can be identified (likely DINOv3, which needs accepting Meta's licence).
 - Clue reading with a bigger vision-language model on a GPU (Qwen3.5-9B or larger), and reading street names or shop names to search maps for the exact street.
 - Calibrate the StreetCLIP confidence so it means something on everyday photos.
-- Make the MP16 lookup fast: an approximate index (e.g. IVF-PQ) small enough for RAM would turn its ~1.5 min per photo into milliseconds.
 - A fast search index (e.g. FAISS) to cut the lookup from seconds to milliseconds.
 
 ## Project layout
@@ -438,6 +458,8 @@ scripts/
   eval_everyday.py                                        score auto and its parts on everyday photos (all / outdoor)
   download_mp16.py / cache_mp16.py / eval_mp16.py         Flickr lookup with G3's MP16 index
   eval_mp16_rerank.py                                     learned reranker for auto + MP16 (trains mp16_rerank.npz)
+  build_mp16_compact.py / check_mp16_compact.py           compact MP16 index (PCA-512 float16) and its check
+  eval_place_mp16.py                                      geolocate-place with mp16 on photographer groups
 tests/               unit tests (run with `pytest`)
 ```
 

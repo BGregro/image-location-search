@@ -1,0 +1,22 @@
+{
+  "dim": 512,
+  "shortlist": 1000,
+  "batch_seconds_per_photo": 0.07580271990591661,
+  "peak_ram_gb_after_14": 5.397311488,
+  "im2gps3k": {
+    "top5_overlap": 1.0,
+    "top50_overlap": 1.0,
+    "same_top1": 1.0
+  },
+  "im2gps": {
+    "top5_overlap": 1.0,
+    "top50_overlap": 1.0,
+    "same_top1": 1.0
+  },
+  "osv5m_sample": {
+    "top5_overlap": 1.0,
+    "top50_overlap": 1.0,
+    "same_top1": 1.0
+  },
+  "peak_ram_gb": 22.204801024
+}

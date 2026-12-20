@@ -112,6 +112,107 @@ def _save_state(path: Path, best_s, best_i, next_row, fingerprint) -> None:
     tmp.replace(path)
 
 
+# --- compact index: PCA + float16, then exact rescoring --------------------------------------
+#
+# A full scan reads 38 GB per call (~1.5 min, and the memory-mapped pages crowd
+# out RAM). The compact copy keeps every row as `dim` PCA coordinates in
+# float16 (512 dims: 4.2 GB) and is held in RAM. A search takes the top
+# `shortlist` rows by the approximate score, then rescores just those rows
+# exactly with the original 2304-d vectors (a few MB read from the memmap).
+
+COMPACT_DIM = 512
+
+
+def compact_paths(dim: int = COMPACT_DIM) -> tuple[Path, Path]:
+    """(PCA file, compact vectors file) in the G3 cache folder."""
+    return g3_dir() / f"g3_pca{dim}.npz", g3_dir() / f"g3_compact{dim}.npy"
+
+
+def fit_pca(index: np.ndarray, dim: int = COMPACT_DIM, sample_rows: int = 200_000, blocks: int = 200,
+            seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """(mean (d,), components (d, dim)) from `blocks` contiguous runs of rows at random places."""
+    rng = np.random.default_rng(seed)
+    run = max(1, sample_rows // blocks)
+    starts = np.sort(rng.choice(max(1, len(index) - run), size=min(blocks, max(1, len(index) - run)), replace=False))
+    x = np.concatenate([np.asarray(index[s : s + run], dtype=np.float64) for s in starts])
+    mean = x.mean(0)
+    x -= mean
+    vals, vecs = np.linalg.eigh(x.T @ x / len(x))
+    comps = vecs[:, np.argsort(-vals)[:dim]]
+    return mean.astype(np.float32), np.ascontiguousarray(comps, dtype=np.float32)
+
+
+def project(x: np.ndarray, mean: np.ndarray, comps: np.ndarray) -> np.ndarray:
+    """Index rows -> compact coordinates (float16)."""
+    return ((np.asarray(x, np.float32) - mean) @ comps).astype(np.float16)
+
+
+def rescore(index: np.ndarray, queries: np.ndarray, cand_rows: np.ndarray, k: int = 50) -> tuple[np.ndarray, np.ndarray]:
+    """Exact top-k among each query's candidate rows. Reads only those rows (sorted, once each)."""
+    q = np.asarray(queries, np.float32)
+    rows = np.unique(cand_rows)
+    vecs = np.asarray(index[rows], dtype=np.float32)  # fancy index on the memmap: just these rows from disk
+    pos = np.searchsorted(rows, cand_rows)
+    ids, sims = np.empty((len(q), k), np.int64), np.empty((len(q), k), np.float32)
+    for n in range(len(q)):
+        s = vecs[pos[n]] @ q[n]
+        top = np.argsort(-s, kind="stable")[:k]
+        ids[n], sims[n] = cand_rows[n][top], s[top]
+    return ids, sims
+
+
+def shortlist_search(vectors: np.ndarray, queries: np.ndarray, k: int, chunk: int = 262144) -> np.ndarray:
+    """(nq, k) rows with the highest approximate scores, one pass over `vectors` (float16, in RAM).
+
+    Uses torch when available: numpy converts float16 to float32 ~40x slower. Scores are float32."""
+    try:
+        import torch
+    except ImportError:  # plain numpy: same result, slower
+        ids, _ = search(vectors, queries, k=k, chunk=chunk)
+        return ids
+
+    v = torch.from_numpy(np.ascontiguousarray(vectors))
+    q = torch.from_numpy(np.ascontiguousarray(queries, dtype=np.float32)).T.contiguous()  # (dim, nq)
+    best_s = torch.full((q.shape[1], 0), -np.inf)
+    best_i = torch.zeros((q.shape[1], 0), dtype=torch.int64)
+    with torch.inference_mode():
+        for lo in range(0, len(v), chunk):
+            s = (v[lo : lo + chunk].float() @ q).T  # (nq, chunk)
+            ts, ti = torch.topk(s, min(k, s.shape[1]), dim=1)
+            cs, cidx = torch.cat([best_s, ts], 1), torch.cat([best_i, ti + lo], 1)
+            top_s, top = torch.topk(cs, min(k, cs.shape[1]), dim=1)
+            best_s, best_i = top_s, torch.gather(cidx, 1, top)
+    return best_i.numpy()
+
+
+class CompactIndex:
+    """The compact copy of g3.index, loaded fully into RAM (built by scripts/build_mp16_compact.py)."""
+
+    def __init__(self, dim: int = COMPACT_DIM):
+        pca_file, vec_file = compact_paths(dim)
+        if not (pca_file.exists() and vec_file.exists()):
+            raise FileNotFoundError(f"no compact index in {g3_dir()}: run `python scripts/build_mp16_compact.py --dim {dim}`")
+        with np.load(pca_file) as f:
+            self.mean, self.comps = f["mean"], f["comps"]
+        self.vectors = np.load(vec_file)  # (n, dim) float16, in RAM
+        self.dim = dim
+
+    def search(self, exact_index: np.ndarray, queries: np.ndarray, k: int = 50, shortlist: int = 1000,
+               chunk: int | None = None, rescore_batch: int = 256) -> tuple[np.ndarray, np.ndarray]:
+        """Top-k rows per query: approximate shortlist over all rows in one pass for the
+        whole batch, then exact scores from `exact_index` (the original vectors)."""
+        q = np.asarray(queries, np.float32)
+        qc = q @ self.comps  # the mean term q . mean is the same for every row, so it can't change the order
+        chunk = chunk or int(np.clip(2**27 // max(len(q), 1), 8192, 262144))  # ~512 MB of scores per chunk
+        cand = shortlist_search(self.vectors, qc, min(shortlist, len(self.vectors)), chunk)
+        out_i, out_s = [], []
+        for lo in range(0, len(q), rescore_batch):
+            i, s = rescore(exact_index, q[lo : lo + rescore_batch], cand[lo : lo + rescore_batch], k)
+            out_i.append(i)
+            out_s.append(s)
+        return np.concatenate(out_i), np.concatenate(out_s)
+
+
 # --- the query encoder -----------------------------------------------------
 class G3Encoder:
     """G3's image side: CLIP ViT-L/14 + two projections, from g3.pth."""
@@ -194,6 +295,9 @@ class MP16Settings:
     guesses: int = 5  # auto's and mp16's guesses that become candidates
     neighbours: int = 50
     reranker: bool = True  # everyday photos: learned reranker (mp16_rerank.npz) instead of weight_everyday
+    exact: bool = False  # True: scan the full 38 GB index (~1.5 min per call); False: compact index + exact rescoring
+    compact_dim: int = COMPACT_DIM
+    shortlist: int = 1000  # rows taken from the compact index, then rescored exactly
 
 
 def combine_ranked(auto_ll, auto_p, mp_ll, mp_p, w: float, radius_km: float = 25.0):
@@ -226,11 +330,13 @@ class MP16Locator:
 
     Same interface as GeoCLIPLocator. Everyday photos are reranked by a small
     learned model (mp16_rerank.py, scripts/eval_mp16_rerank.py); street photos
-    keep auto's guesses. Needs g3.pth, g3.index (38 GB) and the MP16-Pro metadata (scripts/download_mp16.py). Slow on CPU: every call reads
-    the whole index from disk once (~1.5 min), however many photos it gets, so
-    pass many photos at once."""
+    keep auto's guesses. Needs g3.pth, g3.index (38 GB) and the MP16-Pro
+    metadata (scripts/download_mp16.py). By default it searches the compact
+    index (scripts/build_mp16_compact.py, 4.2 GB in RAM, ~1 s per call) and
+    rescores the shortlist exactly; without it, or with exact=True, every call
+    scans the whole index from disk (~1.5 min)."""
 
-    def __init__(self, settings: MP16Settings = MP16Settings()):
+    def __init__(self, settings: MP16Settings = MP16Settings(), auto=None):
         from .router import AutoLocator
 
         self.settings = settings
@@ -243,38 +349,59 @@ class MP16Locator:
         self.index = open_index(index_path)
         if len(self.index) != len(self.latlon):
             raise ValueError(f"g3.index has {len(self.index):,} rows but the metadata {len(self.latlon):,}")
+        self.compact = None
+        if not settings.exact:
+            try:
+                self.compact = CompactIndex(settings.compact_dim)
+            except FileNotFoundError as e:
+                import sys
+
+                print(f"note: {e}; scanning the full index instead (~1.5 min per call)", file=sys.stderr)
         self.encoder = G3Encoder()
-        self.auto = AutoLocator()
+        self.auto = auto or AutoLocator()
         self.scorer = None
         if settings.reranker:
             from .mp16_rerank import MODEL_FILE, LinearScorer
 
             self.scorer = LinearScorer.load(MODEL_FILE) if MODEL_FILE.exists() else None
 
+    def neighbours(self, images) -> tuple[np.ndarray, np.ndarray]:
+        """(rows, sims) of each photo's nearest MP16 photos: one search for the whole batch."""
+        q = self.encoder.embed(images)
+        if self.compact is not None:
+            return self.compact.search(self.index, q, self.settings.neighbours, self.settings.shortlist)
+        return search(self.index, q, self.settings.neighbours)
+
+    def rank(self, head_ll, head_p, rows, sims, street: bool, country_p=None):
+        """One photo: (candidates (n, 2), scores, order best first, reranked?) from auto's top
+        guesses and the photo's MP16 neighbours."""
+        s = self.settings
+        a_p = np.asarray(head_p, float)
+        m_ll, m_p = mp16_vote(self.latlon[rows], sims, s.guesses)
+        a_ll, a_pn, m_pn = np.asarray(head_ll, float).reshape(-1, 2), a_p / max(a_p.sum(), 1e-12), m_p / max(m_p.sum(), 1e-12)
+        if not street and self.scorer is not None and country_p is not None:
+            from .mp16_rerank import candidate_features, country_logp
+
+            clp, _ = country_logp(np.concatenate([a_ll, m_ll]), country_p, self.auto.everyday.country.codes)
+            cands, f = candidate_features(a_ll, a_pn, m_ll, m_pn, self.latlon[rows], sims, clp)
+            z = self.scorer.score(f)
+            return cands, 1 / (1 + np.exp(-z)), np.argsort(-z, kind="stable"), True
+        w = s.weight_street if street else s.weight_everyday
+        cands, scores, order = combine_ranked(a_ll, a_pn, m_ll, m_pn, w, s.radius_km)
+        return cands, scores, order, bool(w)
+
     def predict(self, images, top_k: int = 5):
         from .model import Guess
 
         s = self.settings
         base = self.auto.predict(images, max(top_k, s.guesses))
-        rows, sims = search(self.index, self.encoder.embed(images), s.neighbours)
+        rows, sims = self.neighbours(images)
         results = []
         for n, guesses in enumerate(base):
             head = guesses[: s.guesses]
-            a_p = np.array([g.prob for g in head], float)
-            m_ll, m_p = mp16_vote(self.latlon[rows[n]], sims[n], s.guesses)
             street = bool(self.auto.last_is_street[n])
-            w = s.weight_street if street else s.weight_everyday
-            a_ll, a_pn, m_pn = [[g.lat, g.lon] for g in head], a_p / max(a_p.sum(), 1e-12), m_p / max(m_p.sum(), 1e-12)
-            if not street and self.scorer is not None and n in self.auto.last_country_p:
-                from .mp16_rerank import candidate_features, country_logp
-
-                pts = np.concatenate([np.asarray(a_ll, float).reshape(-1, 2), m_ll])
-                clp, _ = country_logp(pts, self.auto.last_country_p[n], self.auto.everyday.country.codes)
-                cands, f = candidate_features(a_ll, a_pn, m_ll, m_pn, self.latlon[rows[n]], sims[n], clp)
-                z = self.scorer.score(f)
-                scores, order, w = 1 / (1 + np.exp(-z)), np.argsort(-z, kind="stable"), 1.0
-            else:
-                cands, scores, order = combine_ranked(a_ll, a_pn, m_ll, m_pn, w, s.radius_km)
+            cands, scores, order, changed = self.rank([[g.lat, g.lon] for g in head], [g.prob for g in head],
+                                                      rows[n], sims[n], street, self.auto.last_country_p.get(n))
             out, kept = [], []
             for o in order:
                 if any(haversine_km(*cands[o], *c) <= s.radius_km for c in kept):
@@ -283,7 +410,7 @@ class MP16Locator:
                 if o >= len(head):
                     method = "mp16"
                 else:
-                    method = (head[o].method or "auto") + ("+mp16" if w else "")
+                    method = (head[o].method or "auto") + ("+mp16" if changed else "")
                 out.append(Guess(float(cands[o][0]), float(cands[o][1]), float(scores[o]), method=method))
             total = sum(g.prob for g in out) or 1.0
             for g in out:
