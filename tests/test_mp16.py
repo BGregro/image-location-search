@@ -131,3 +131,39 @@ def test_shipped_reranker_loads_and_prefers_agreeing_neighbours():
     auto_ll, auto_p, mp_ll, mp_p, nb_ll, nb_s = _toy_photo()
     cands, f = candidate_features(auto_ll, auto_p, mp_ll, mp_p, nb_ll, nb_s, np.full(7, np.log(0.2)))
     assert np.allclose(cands[int(np.argmax(scorer.score(f)))], [51.5, -0.12], atol=0.05)  # London, where the neighbours agree
+
+
+def test_compact_search_matches_exact_when_shortlist_covers(tmp_path, monkeypatch):
+    from geolocate import mp16
+
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=(500, 16)).astype(np.float32)
+    write_flat_ip(tmp_path / "g3.index", x)
+    index = open_index(tmp_path / "g3.index")
+    monkeypatch.setenv("GEOLOCATE_CACHE", str(tmp_path / "cache"))
+    mean, comps = mp16.fit_pca(index, dim=8, sample_rows=500, blocks=5)
+    assert comps.shape == (16, 8) and np.allclose(comps.T @ comps, np.eye(8), atol=1e-4)
+    pca_file, vec_file = mp16.compact_paths(8)
+    pca_file.parent.mkdir(parents=True)
+    np.savez(pca_file, mean=mean, comps=comps)
+    np.save(vec_file, mp16.project(index, mean, comps))
+    ci = mp16.CompactIndex(8)
+    q = rng.normal(size=(3, 16)).astype(np.float32)
+    exact_i, exact_s = search(index, q, k=10)
+    # a shortlist of every row makes the rescored result exact
+    i, s = ci.search(index, q, k=10, shortlist=500, chunk=128)
+    assert np.array_equal(i, exact_i) and np.allclose(s, exact_s, atol=1e-5)
+    # a short shortlist still finds most of the true top 10
+    i, _ = ci.search(index, q, k=10, shortlist=100, chunk=128)
+    assert np.mean([len(set(a) & set(b)) / 10 for a, b in zip(i, exact_i)]) >= 0.6
+
+
+def test_mp16_evidence_mixes_with_auto_cloud():
+    from geolocate.same_place import Evidence, mp16_evidence
+
+    auto = Evidence(np.array([[0.0, 0.0], [10.0, 10.0]]), np.array([0.75, 0.25]), "streetclip")
+    ev = mp16_evidence(np.array([[1.0, 1.0], [2.0, 2.0]]), np.array([0.6, 0.2]), auto, share=0.5)
+    assert ev.method == "mp16" and len(ev.latlon) == 4
+    assert np.allclose(ev.weight, [0.375, 0.125, 0.375, 0.125]) and np.isclose(ev.weight.sum(), 1)
+    pure = mp16_evidence(np.array([[1.0, 1.0], [2.0, 2.0]]), np.array([0.6, 0.2]), auto, share=1.0)
+    assert len(pure.latlon) == 2 and np.allclose(pure.weight, [0.75, 0.25])

@@ -40,12 +40,15 @@ RULE_K = range(1, 11)
 RULE_S = np.round(np.arange(1.90, 3.0, 0.025), 3)  # top-1 similarity of G3 vectors (norm sqrt 3) runs ~1.9-3.0
 
 
-def prepare(d: Path) -> dict:
+NEIGHBOURS = "mp16_neighbours.jsonl"
+
+
+def prepare(d: Path, neighbours: str | None = None) -> dict:
     """Per photo: candidates, features, distance of each candidate to the truth."""
     import reverse_geocoder as rg
 
     labels, cand = load(d)
-    nb = {r["id"]: r for r in map(json.loads, (d / "mp16_neighbours.jsonl").read_text().splitlines())}
+    nb = {r["id"]: r for r in map(json.loads, (d / (neighbours or NEIGHBOURS)).read_text().splitlines())}
     truth = labels[["latitude", "longitude"]].to_numpy(float)
     col = {c: i for i, c in enumerate(cand["codes"])}
     photos = []
@@ -177,8 +180,11 @@ def main() -> None:
     ap.add_argument("--test", nargs="+", default=["data/im2gps", "data/osv5m_sample"])
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--out", default="results/mp16_rerank")
+    ap.add_argument("--neighbours", default="mp16_neighbours.jsonl", help="neighbour file in each data folder, e.g. mp16_neighbours_compact512.jsonl")
     ap.add_argument("--save-model", action="store_true", help="write the logistic regression trained on all of --train")
     args = ap.parse_args()
+    global NEIGHBOURS
+    NEIGHBOURS = args.neighbours
     from sklearn.model_selection import GroupKFold
 
     out = Path(args.out)

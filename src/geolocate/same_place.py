@@ -66,7 +66,7 @@ class Evidence:
 
     latlon: np.ndarray  # (N, 2)
     weight: np.ndarray  # (N,)
-    method: str  # "retrieval", "streetclip" or "exif"
+    method: str  # "retrieval", "streetclip", "mp16" or "exif"
 
 
 @dataclass
@@ -115,6 +115,17 @@ def street_evidence(latlon: np.ndarray, sims: np.ndarray, vote: VoteSettings = V
 def everyday_evidence(latlon: np.ndarray, probs: np.ndarray) -> Evidence:
     p = np.asarray(probs, np.float64)
     return Evidence(np.asarray(latlon, np.float64), p / p.sum(), "streetclip")
+
+
+def mp16_evidence(cands: np.ndarray, scores: np.ndarray, auto: Evidence | None = None, share: float = 1.0) -> Evidence:
+    """An everyday photo's candidates from the MP16 reranker (mp16.py), weights from its scores.
+
+    share < 1 mixes in the photo's plain auto cloud with weight 1 - share."""
+    w = np.asarray(scores, np.float64)
+    ev = Evidence(np.asarray(cands, np.float64), w / w.sum(), "mp16")
+    if auto is None or share >= 1:
+        return ev
+    return Evidence(np.concatenate([ev.latlon, auto.latlon]), np.concatenate([share * ev.weight, (1 - share) * auto.weight]), "mp16")
 
 
 def support(ev: Evidence, d_km: np.ndarray, s: FuseSettings) -> np.ndarray:
@@ -178,20 +189,39 @@ def expand_paths(paths) -> list[str]:
     return out
 
 
-class SamePlaceLocator:
-    """Runs the `auto` method on each photo and fuses the results."""
+METHODS = ("auto", "mp16")
 
-    def __init__(self, settings: FuseSettings = DEFAULT_SETTINGS, batch_size: int = 8):
+
+class SamePlaceLocator:
+    """Runs the `auto` method on each photo and fuses the results.
+
+    method="mp16": photos the router calls everyday photos take their candidates
+    from the MP16 lookup and its learned reranker (mp16.py) instead; street
+    photos keep auto. The MP16 search runs once for all photos. mp16_share: weight of
+    the reranker's candidates in each everyday photo's evidence, the rest staying on
+    the plain auto cloud (0.5 was the better of the two settings tried, 0.5 and 1.0,
+    in scripts/eval_place_mp16.py)."""
+
+    def __init__(self, settings: FuseSettings = DEFAULT_SETTINGS, batch_size: int = 8, method: str = "auto",
+                 mp16_share: float = 0.5):
         from .router import AutoLocator
 
+        if method not in METHODS:
+            raise ValueError(f"unknown method {method!r}")
         self.auto = AutoLocator()
-        self.settings, self.batch_size = settings, batch_size
+        self.mp16 = None
+        if method == "mp16":
+            from .mp16 import MP16Locator
+
+            self.mp16 = MP16Locator(auto=self.auto)
+        self.settings, self.batch_size, self.method, self.mp16_share = settings, batch_size, method, mp16_share
 
     def evidence(self, images) -> list[Evidence]:
         from .rerank import rerank
         from .router import street_probability
 
         auto, out = self.auto, []
+        everyday: dict = {}  # photo index -> (auto's top guesses, probs, StreetCLIP country probs), for mp16
         for start in range(0, len(images), self.batch_size):
             ims = images[start : start + self.batch_size]
             queries, pooled = auto.street.embed(ims, with_pooled=True)
@@ -210,7 +240,15 @@ class SamePlaceLocator:
                 for i, a, b, c in zip(e_idx, ti, tp, cp):
                     new_idx, new_p = rerank(a, b, c, ev.cc_idx, ev.weights)
                     batch[i] = everyday_evidence(gallery[new_idx], new_p)
+                    everyday[start + i] = (gallery[new_idx[:5]], new_p[:5], c)
             out += batch
+        if self.mp16 is not None and everyday:
+            idx = sorted(everyday)
+            rows, sims = self.mp16.neighbours([images[i] for i in idx])  # one search for all everyday photos
+            for i, r, s in zip(idx, rows, sims):
+                head_ll, head_p, cp = everyday[i]
+                cands, scores, _, _ = self.mp16.rank(head_ll, head_p, r, s, street=False, country_p=cp)
+                out[i] = mp16_evidence(cands, scores, out[i], self.mp16_share)
         return out
 
     def locate(self, paths, top_k: int = 5, use_exif: bool = True, geocode: bool = True) -> SamePlaceGuess:
@@ -277,15 +315,14 @@ def describe(paths, evidence, s: FuseSettings, top_k: int = 5, geocode: bool = T
     return g
 
 
-_locator: SamePlaceLocator | None = None
+_locators: dict = {}
 
 
-def locate_same_place(paths, top_k: int = 5, use_exif: bool = True, geocode: bool = True) -> SamePlaceGuess:
+def locate_same_place(paths, top_k: int = 5, use_exif: bool = True, geocode: bool = True, method: str = "auto") -> SamePlaceGuess:
     """Best guess of the one place where all photos in `paths` (files or folders) were taken."""
-    global _locator
-    if _locator is None:
-        _locator = SamePlaceLocator()
-    return _locator.locate(paths, top_k, use_exif, geocode)
+    if method not in _locators:
+        _locators[method] = SamePlaceLocator(method=method)
+    return _locators[method].locate(paths, top_k, use_exif, geocode)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -301,9 +338,12 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("-k", "--top-k", type=int, default=5, help="number of guesses to show")
     ap.add_argument("--ignore-exif", action="store_true", help="skip GPS metadata, always use the model")
     ap.add_argument("--json", action="store_true", help="print JSON instead of text")
+    ap.add_argument("--method", choices=METHODS, default="auto",
+                    help="auto (default), or mp16: everyday photos use the Flickr lookup with its learned reranker "
+                         "(needs scripts/download_mp16.py and scripts/build_mp16_compact.py)")
     args = ap.parse_args(argv)
 
-    g = locate_same_place(args.images, top_k=args.top_k, use_exif=not args.ignore_exif)
+    g = locate_same_place(args.images, top_k=args.top_k, use_exif=not args.ignore_exif, method=args.method)
     if args.json:
         d = asdict(g)
         d["place"] = str(g.place) if g.place else None
