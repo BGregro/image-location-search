@@ -14,13 +14,13 @@ Two test sets: **500 street-level photos** (OSV-5M) and **237 everyday photos** 
 | **Auto: picks one of the two above per photo (default)** | **3,952 · 86 km** | **4,005 · 86 km** | 3-4 s/img |
 | Auto + clue reading (opt-in, `--method clues`) | +51 points on 184 of the photos* | same as auto | ~35 s/img |
 | Auto + zoom in (opt-in, `--method zoom`) | no gain: -59 points on 200 of the photos† | no gain: +1 point on 200 of the photos† | ~70-95 s/img the first time (network) |
-| Auto + MP16 Flickr lookup (opt-in, `--method mp16`) | unchanged (street weight 0) | +7 on Im2GPS; **+15 on 2,467 outdoor im2gps3k photos**‡ | 6.5 s/img in batches, ~1.5 min for one photo |
+| Auto + MP16 Flickr lookup (opt-in, `--method mp16`) | unchanged (street photos keep auto) | +64 on Im2GPS; **+75 on 2,467 outdoor im2gps3k photos**‡ | 7-10 s/img in batches, ~1.5 min for one photo |
 
 \* Measured on a 184-photo subset, see [Clue reading](#clue-reading-geoguessr-style-clues-with-a-local-ai).
 
 † Measured on 200 photos per set; neither change is outside chance, see [Zoom in](#zoom-in-compare-with-nearby-mapillary-photos).
 
-‡ 95% range +7.9 to +22.6, see [Flickr lookup](#flickr-lookup-with-g3s-mp16-index-opt-in---method-mp16).
+‡ With the learned reranker; 95% range +46 to +103 on im2gps3k outdoor (cross-validated by photographer) and +4 to +126 on Im2GPS. See [Flickr lookup](#flickr-lookup-with-g3s-mp16-index-opt-in---method-mp16) and [learned reranker](#smarter-combination-a-learned-reranker-shipped-in---method-mp16).
 
 On a bigger everyday set, im2gps3k (2,997 photos), auto scores 3,482 (3,632 on its 2,467 outdoor photos), see [im2gps3k](#a-bigger-everyday-test-im2gps3k-2997-photos).
 
@@ -332,7 +332,7 @@ The street-photo lookup searches Mapillary street photos. For everyday photos, a
 - The top neighbour is within 25 km of the truth for 33.8% of im2gps3k photos, against 0.4% for a random MP16 photo. On street photos it's 1.0%.
 - No test photo is in the gallery.
 
-**Combining it with auto:** auto's top 5 and the lookup's top 5 vote clusters become candidates. Each candidate is scored as score = auto's probability nearby + w × the lookup's vote share within 25 km, where w is set separately for street and everyday photos. With w = 0 this is exactly auto. The table shows 2-fold cross-validation, so no photo helps choose its own weight. The shipped setting is everyday weight 0.2, tuned on im2gps3k, and street weight 0, tuned on OSV-5M; both folds on im2gps3k picked 0.2.
+**Combining it with auto:** auto's top 5 and the lookup's top 5 vote clusters become candidates. Each candidate is scored as score = auto's probability nearby + w × the lookup's vote share within 25 km, where w is set separately for street and everyday photos. With w = 0 this is exactly auto. The table shows 2-fold cross-validation, so no photo helps choose its own weight. The fixed setting is everyday weight 0.2, tuned on im2gps3k, and street weight 0, tuned on OSV-5M; both folds on im2gps3k picked 0.2. `--method mp16` now uses the learned reranker below for everyday photos instead.
 
 | GeoGuessr avg (median km) | im2gps3k outdoor (2,467) | im2gps3k all (2,997) | Im2GPS (237) | OSV-5M street (500) |
 |---|---|---|---|---|
@@ -358,6 +358,47 @@ python scripts/eval_mp16.py             # results/mp16/summary.md
 geolocate photo.jpg --method mp16       # use it
 ```
 
+##### Smarter combination: a learned reranker (shipped in `--method mp16`)
+
+A single fixed weight undersells the lookup. On its own it is *better* close up (≤25 km: 37.9% vs auto's 35.4%) but *worse* at country level (64% vs 70%), so it should win only on photos where its neighbours clearly agree on one place. `src/geolocate/mp16_rerank.py` scores each candidate of an everyday photo (auto's top 5 and the lookup's top 5 vote clusters) with a logistic regression. The model predicts "within 25 km of the truth" from 15 cheap features and picks the highest score:
+- auto's probability and rank;
+- the lookup's vote share and rank;
+- how many of the top-10 and top-50 neighbours fall within 25 km of the candidate;
+- the distance to auto's top guess;
+- StreetCLIP's probability for the candidate's country;
+- interactions with the top-1 similarity and with auto/lookup agreement.
+
+The model is 15 coefficients in `src/geolocate/mp16_rerank.npz`, scored with numpy. Street photos still keep auto's guesses.
+
+Evaluation (`scripts/eval_mp16_rerank.py`, only cached candidates):
+- **im2gps3k:** 5-fold cross-validation split by photographer (198 Flickr owners), so nobody's photos are in both training and test.
+- **Im2GPS and OSV-5M:** trained on all of im2gps3k, then tested there.
+- **No leakage:** none of the top-10 neighbours of any im2gps3k photo was taken by the same photographer.
+
+| GeoGuessr avg (median km) | im2gps3k outdoor (2,467) | im2gps3k all (2,997) | Im2GPS (237) | OSV-5M (500) |
+|---|---|---|---|---|
+| auto | 3,632 (151) | 3,482 (214) | 4,005 (86) | 3,953 (86) |
+| auto + mp16, fixed weight 0.2 | 3,647 (138) | 3,495 (202) | 4,012 (77) | 3,953 (86) |
+| rule: lookup's top cluster if ≥3 of its top-10 neighbours agree | 3,685 (114) | 3,530 (175) | 4,040 (27) | 3,953 (86) |
+| **learned reranker (logistic regression)** | **3,708 (102)** | **3,551 (152)** | **4,068 (20)** | 3,951 (87) |
+| learned reranker (gradient boosting) | 3,715 (95) | 3,544 (143) | 3,996 (26) | 3,952 (86) |
+| logistic regression vs fixed, 95% range | **+60.0 (+31.0 to +86.3)** | +56.0 (+32.1 to +80.8) | +56.6 (−1.3 to +119.6) | −1.2 (−3.6 to 0.0) |
+| logistic regression vs auto, 95% range | +75.1 (+46.1 to +102.7) | +69.3 (+45.1 to +95.1) | +63.5 (+4.3 to +126.4) | −1.2 (−3.6 to 0.0) |
+
+**What this tells us:**
+- Knowing *when* to trust the lookup is worth five times the fixed weight: +75 points over auto on outdoor everyday photos instead of +15.
+- The guesses within 25 km rise from 35.4% to 42.1%, and the median error falls from 151 km to 102 km.
+- The model mostly learns one thing: trust a place where many of the top-10 neighbours agree. Even the one-line rule gets most of the gain (+53 over auto).
+- Gradient boosting is no better on im2gps3k and worse on Im2GPS (it overfits), so the logistic regression is shipped.
+- Dropping the country feature costs ~17 points.
+- On OSV-5M, only the 6 photos the router calls everyday photos can change; they lose 1.2 points per photo on average over the 500.
+- The end-to-end run of `--method mp16` on Im2GPS reproduces the cached result (4,068, 19.7 km median, 51.9% within 25 km; one photo crosses the 1 km line from coordinate rounding), at 9.7 s per photo in one batch: [`results/mp16_rerank/end_to_end/`](results/mp16_rerank/end_to_end/).
+
+```bash
+pip install scikit-learn                          # evaluation only; the shipped model needs numpy alone
+python scripts/eval_mp16_rerank.py --save-model   # results/mp16_rerank/summary.md, src/geolocate/mp16_rerank.npz
+```
+
 ## Ideas for next steps
 
 - Use Chipoint's photo gallery (14.5M Flickr photos) for everyday photos too, if its image model can be identified (likely DINOv3, which needs accepting Meta's licence).
@@ -381,6 +422,7 @@ src/geolocate/
   mapillary.py Mapillary API client with an on-disk cache
   megaloc.py   loader for the MegaLoc place recognition model (not yet used)
   mp16.py      Flickr lookup with G3's MP16 index: memory-mapped search, G3 query encoder, MP16Locator
+  mp16_rerank.py learned reranker for auto + MP16 (mp16_rerank.npz = weights)
   geo.py       distances, GeoGuessr score, reverse geocoding, map links
   cli.py       the `geolocate` command
 scripts/
@@ -395,6 +437,7 @@ scripts/
   zoom_ceiling.py                                         can exact-place matching help? (Mapillary photos near the truth)
   eval_everyday.py                                        score auto and its parts on everyday photos (all / outdoor)
   download_mp16.py / cache_mp16.py / eval_mp16.py         Flickr lookup with G3's MP16 index
+  eval_mp16_rerank.py                                     learned reranker for auto + MP16 (trains mp16_rerank.npz)
 tests/               unit tests (run with `pytest`)
 ```
 

@@ -53,6 +53,7 @@ class AutoLocator:
         self.last_readings: list = []
         self.last_queries: list = []
         self.last_is_street = np.zeros(0, dtype=bool)
+        self.last_country_p: dict = {}
         if clues:
             from .clues import ClueReader
 
@@ -67,6 +68,7 @@ class AutoLocator:
         is_street = street_probability(pooled.numpy(), self.w, self.b) >= self.threshold
         # Kept for the zoom-in step (zoom.py), which reuses the query vectors.
         self.last_queries, self.last_is_street = queries, is_street
+        self.last_country_p = {}
         results: list = [None] * len(images)
         s_idx = [i for i, s in enumerate(is_street) if s]
         e_idx = [i for i, s in enumerate(is_street) if not s]
@@ -87,6 +89,8 @@ class AutoLocator:
                 codes = self.everyday.country.codes
                 clue_ps = [smoothed(readings[i].country_p, codes, cw.smooth) for i in e_idx]
             preds = self.everyday.predict([images[i] for i in e_idx], top_k, clue_ps=clue_ps, clue_weight=cw.weight)
+            # StreetCLIP's country probabilities per photo (rows of self.everyday.country.codes), for mp16.py.
+            self.last_country_p = dict(zip(e_idx, self.everyday.last_country_p))
             for i, p in zip(e_idx, preds):
                 for g in p:
                     g.method = "streetclip"

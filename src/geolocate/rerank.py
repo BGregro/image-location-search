@@ -108,6 +108,7 @@ class CountryRerankedLocator:
     def predict(self, images, top_k: int = 5, clue_ps=None, clue_weight: float = 0.0):
         """clue_ps: optional per-photo country priors over self.country.codes (see clues.py)."""
         idx, p, cp = self.predict_raw(images)
+        self.last_country_p = cp  # kept for the MP16 reranker (mp16.py)
         out = []
         for n, (i, pr, c) in enumerate(zip(idx, p, cp)):
             clue_p = clue_ps[n] if clue_ps is not None else None

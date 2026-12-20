@@ -85,3 +85,49 @@ def test_latlon_table_caches_npy(tmp_path, monkeypatch):
     assert ll.shape == (2, 2) and np.allclose(ll, [[1.5, 2.5], [-3.0, 170.25]])
     assert csv.with_name("latlon.npy").exists()
     assert np.allclose(mp16.latlon_table(), ll)
+
+
+def _toy_photo():
+    auto_ll = [[48.85, 2.35], [51.5, -0.12], [40.7, -74.0], [41.9, 12.5], [52.5, 13.4]]
+    auto_p = np.array([0.4, 0.3, 0.1, 0.1, 0.1])
+    nb_ll = np.array([[51.51, -0.1]] * 6 + [[35.7, 139.7]] * 44)
+    nb_s = np.linspace(2.8, 2.0, 50)
+    mp_ll, mp_p = [[51.51, -0.1], [35.7, 139.7]], np.array([0.6, 0.4])
+    return auto_ll, auto_p, mp_ll, mp_p, nb_ll, nb_s
+
+
+def test_candidate_features_shape_and_values():
+    from geolocate.mp16_rerank import FEATURES, candidate_features
+
+    auto_ll, auto_p, mp_ll, mp_p, nb_ll, nb_s = _toy_photo()
+    cands, f = candidate_features(auto_ll, auto_p, mp_ll, mp_p, nb_ll, nb_s, np.zeros(7))
+    assert cands.shape == (7, 2) and f.shape == (7, len(FEATURES))
+    col = {k: i for i, k in enumerate(FEATURES)}
+    assert np.isclose(f[1, col["near10"]], 0.6)       # auto's London guess: 6 of the top 10 neighbours nearby
+    assert np.isclose(f[5, col["near10"]], 0.6) and f[5, col["is_mp16"]] == 1
+    assert f[0, col["near10"]] == 0 and f[0, col["auto_rank"]] == 1 and f[0, col["mp16_rank"]] == 6
+    assert np.isclose(f[5, col["auto_logp"]], np.log(0.3 + 1e-6))  # nearest auto guess within 25 km
+    assert f[0, col["log_dist_auto_top"]] == 0
+
+
+def test_linear_scorer_roundtrip_and_feature_check(tmp_path):
+    from geolocate.mp16_rerank import FEATURES, LinearScorer
+
+    k = len(FEATURES)
+    s = LinearScorer(np.zeros(k), np.ones(k), np.arange(k, dtype=float), 0.5)
+    s.save(tmp_path / "m.npz")
+    s2 = LinearScorer.load(tmp_path / "m.npz")
+    x = np.random.default_rng(0).normal(size=(3, k))
+    assert np.allclose(s.score(x), s2.score(x))
+    np.savez(tmp_path / "bad.npz", mean=np.zeros(2), scale=np.ones(2), coef=np.ones(2), intercept=0.0, features=np.array(["a", "b"]))
+    with pytest.raises(ValueError):
+        LinearScorer.load(tmp_path / "bad.npz")
+
+
+def test_shipped_reranker_loads_and_prefers_agreeing_neighbours():
+    from geolocate.mp16_rerank import MODEL_FILE, LinearScorer, candidate_features
+
+    scorer = LinearScorer.load(MODEL_FILE)
+    auto_ll, auto_p, mp_ll, mp_p, nb_ll, nb_s = _toy_photo()
+    cands, f = candidate_features(auto_ll, auto_p, mp_ll, mp_p, nb_ll, nb_s, np.full(7, np.log(0.2)))
+    assert np.allclose(cands[int(np.argmax(scorer.score(f)))], [51.5, -0.12], atol=0.05)  # London, where the neighbours agree
