@@ -118,9 +118,17 @@ def page_text(page, ocr, min_chars: int) -> str:
     return text
 
 
+def open_pdf(path):
+    """A PDF from disk, or from memory (an io.BytesIO such as bulk.InMemoryDoc), never written out."""
+    import pymupdf
+
+    if isinstance(path, io.BytesIO):
+        return pymupdf.open(stream=path.getvalue(), filetype="pdf")
+    return pymupdf.open(path)
+
+
 def extract(inputs, out: Path, masker, s: CollectionSettings, ocr=None, photo_reader=None, log=print):
     """Steps 1-3. Writes out/photos/*.jpg (masked) and out/manifest.json."""
-    import pymupdf
     from PIL import Image
 
     manifest_path = out / "manifest.json"
@@ -160,7 +168,7 @@ def extract(inputs, out: Path, masker, s: CollectionSettings, ocr=None, photo_re
             continue
         log(f"  {key}")
         if path.suffix.lower() == ".pdf":
-            doc = pymupdf.open(path)
+            doc = open_pdf(path)
             pages = {}
             for page in doc:
                 no = page.number + 1
@@ -173,6 +181,7 @@ def extract(inputs, out: Path, masker, s: CollectionSettings, ocr=None, photo_re
                 if not c.empty:
                     pages[str(no)] = c.to_json()
             m["pages"][key] = pages
+            doc.close()  # Windows can't delete a file that is still open
         else:
             with Image.open(path) as im:
                 add(im.convert("RGB"), key, None)
