@@ -111,7 +111,7 @@ Point it at a folder of PDFs (or images). It pulls out every photo, groups photo
 ```bash
 pip install -e ".[collection]"          # PyMuPDF, SciPy, pytesseract
 geolocate-collection docs/ -o out/                       # method auto
-geolocate-collection docs/ -o out/ --method mp16         # + Flickr lookup (better on gardens, houses)
+geolocate-collection docs/ -o out/ --method mp16         # + MP16 Flickr lookup, as geolocate-place --method mp16
 geolocate-collection docs/ -o out/ --photo-text vlm      # also read labels and signs inside photos (slow)
 ```
 
@@ -128,7 +128,9 @@ How it works ([collection.py](src/geolocate/collection.py)):
 5. **Join views into places**: two views on neighbouring pages are joined when their location evidence is compatible (a garden and a facade of one house). Floors and close-ups with no signal stay apart and are listed as "next to" their neighbours.
 6. **Locate each place**: near-identical photos of one view are averaged (counted once, so a burst of 30 photos can't fake certainty), then views and text clues are fused as in `geolocate-place`. "High" confidence needs two different views, or a view and the text, to agree; one photo alone is always "low".
 
-First test (3 PDFs, 107 photos, method `auto`, cloud CPU, ~20 min the first time, then ~1 min): 46 views, 27 places. The facade photos of a house known to be in São Paulo were placed in São Paulo; its garden photos were grouped together but placed in Nairobi by `auto`, and the indoor floor photos had no usable signal. Shelf labels in two other PDFs were too small (~7 px letters) for Tesseract, Florence-2 or Qwen3.5 to read.
+First test (3 PDFs, 107 photos, method `auto`, cloud CPU, ~20 min the first time, then ~1 min): 46 views, 27 places. The facade photos of a house known to be in São Paulo were placed in São Paulo; its garden photos were grouped together but placed in Nairobi by `auto`, and the indoor floor photos had no usable signal. Shelf labels in two other PDFs were too small for Tesseract, Florence-2 or Qwen3.5 to read reliably (3–4 px letters in one, 8–10 px in the other).
+
+Second test, same PDFs on a laptop CPU, `auto` vs `mp16` and group thresholds 0.4/0.5/0.6: see [results/collection/README.md](results/collection/README.md). `mp16` did not move the garden out of Nairobi and placed the facade in Rio de Janeiro instead of São Paulo, so `auto` and threshold 0.5 stay the defaults. The garden photos' large grey person masks turned out to be what pulled them to Nairobi.
 
 ## Phone demo
 
@@ -452,7 +454,7 @@ python scripts/check_mp16_compact.py              # compare with the full scan, 
 - Clue reading with a bigger vision-language model on a GPU (Qwen3.5-9B or larger), and reading street names or shop names to search maps for the exact street.
 - Calibrate the StreetCLIP confidence so it means something on everyday photos.
 - A fast search index (e.g. FAISS) to cut the lookup from seconds to milliseconds.
-- Document collections: exact-property matching (satellite or aerial tiles of the guessed city, matched against roof and garden shapes), a higher-resolution OCR pass for small labels, and learning the view-joining threshold from labelled collections.
+- Document collections: exact-property matching (satellite or aerial tiles of the guessed city, matched against roof and garden shapes), person-free crops for photos with large masked areas (plus counting page gaps in photo-bearing pages; see results/collection/README.md), and learning the view-joining threshold from labelled collections. A higher-resolution label pass is not worth it: photos are already read at their native embedded size.
 
 ## Project layout
 

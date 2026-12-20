@@ -135,3 +135,54 @@ def test_extract_writes_only_masked_photos_and_links_repeats(tmp_path):
     saved = np.asarray(Image.open(out / m["photos"][0]["file"]))
     assert np.abs(saved.astype(int) - GREY).max() <= 3  # the masked copy, not the original
     assert "sao paulo" in m["pages"]["one.pdf"]["1"]["places"]
+
+
+# --- evidence: both methods go through geolocate-place's SamePlaceLocator ------------
+
+
+@pytest.mark.parametrize("method,cache", [("mp16", "evidence_mp16v2.npz"), ("auto", "evidence_auto.npz")])
+def test_photo_evidence_uses_same_place_locator(tmp_path, monkeypatch, method, cache):
+    import geolocate.same_place as sp
+    from geolocate.collection import photo_evidence
+
+    calls = []
+
+    class FakeLocator:
+        def __init__(self, method="auto", **kw):
+            calls.append(method)
+
+        def evidence(self, images):
+            return [Evidence(np.array([SAO_PAULO]), np.ones(1), "mp16" if method == "mp16" else "streetclip") for _ in images]
+
+    monkeypatch.setattr(sp, "SamePlaceLocator", FakeLocator)
+    (tmp_path / "p").mkdir()
+    Image.new("RGB", (32, 32)).save(tmp_path / "p" / "a.png")
+    m = {"photos": [{"id": "a", "file": "p/a.png"}]}
+    evs = photo_evidence(m, tmp_path, method, log=lambda *a: 0)
+    assert calls == [method] and np.allclose(evs["a"].latlon, [SAO_PAULO])
+    assert (tmp_path / "cache" / cache).exists()
+    calls.clear()
+    photo_evidence(m, tmp_path, method, log=lambda *a: 0)  # cached: no model call
+    assert calls == []
+
+
+def test_photo_evidence_ignores_old_mp16_cache(tmp_path, monkeypatch):
+    import geolocate.same_place as sp
+    from geolocate.collection import photo_evidence
+
+    class FakeLocator:
+        def __init__(self, method="auto", **kw):
+            pass
+
+        def evidence(self, images):
+            return [Evidence(np.array([RIO]), np.ones(1), "mp16") for _ in images]
+
+    monkeypatch.setattr(sp, "SamePlaceLocator", FakeLocator)
+    (tmp_path / "p").mkdir()
+    (tmp_path / "cache").mkdir()
+    Image.new("RGB", (32, 32)).save(tmp_path / "p" / "a.png")
+    obj = lambda xs: np.array(xs + [None], dtype=object)[:-1]
+    np.savez(tmp_path / "cache" / "evidence_mp16.npz", ids=np.array(["a"]), latlon=obj([np.array([PARIS])]),
+             weight=obj([np.ones(1)]), kind=np.array(["mp16"]))  # a v1 cache
+    evs = photo_evidence({"photos": [{"id": "a", "file": "p/a.png"}]}, tmp_path, "mp16", log=lambda *a: 0)
+    assert np.allclose(evs["a"].latlon, [RIO])
