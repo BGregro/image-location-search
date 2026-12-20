@@ -170,9 +170,13 @@ def latlon_table() -> np.ndarray | None:
         return np.load(npy)
     if not csv.exists():
         return None
-    import pandas as pd
+    import csv as csvlib  # standard library: the mp16 method shouldn't need pandas
 
-    ll = pd.read_csv(csv, usecols=["LAT", "LON"], dtype={"LAT": np.float32, "LON": np.float32})[["LAT", "LON"]].to_numpy()
+    with open(csv, newline="", encoding="utf-8") as f:
+        rows = csvlib.reader(f)
+        head = next(rows)
+        la, lo = head.index("LAT"), head.index("LON")
+        ll = np.array([(float(r[la]), float(r[lo])) for r in rows], dtype=np.float32).reshape(-1, 2)
     tmp = npy.with_suffix(".tmp.npy")
     np.save(tmp, ll)
     os.replace(tmp, npy)
