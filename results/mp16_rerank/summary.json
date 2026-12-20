@@ -1,0 +1,464 @@
+{
+  "folds": [
+    {
+      "fold": 0,
+      "test_photos": 600,
+      "test_authors": 38,
+      "rule_k_s": [
+        3,
+        1.9
+      ]
+    },
+    {
+      "fold": 1,
+      "test_photos": 600,
+      "test_authors": 40,
+      "rule_k_s": [
+        3,
+        2.375
+      ]
+    },
+    {
+      "fold": 2,
+      "test_photos": 599,
+      "test_authors": 40,
+      "rule_k_s": [
+        3,
+        2.45
+      ]
+    },
+    {
+      "fold": 3,
+      "test_photos": 599,
+      "test_authors": 40,
+      "rule_k_s": [
+        3,
+        2.45
+      ]
+    },
+    {
+      "fold": 4,
+      "test_photos": 599,
+      "test_authors": 40,
+      "rule_k_s": [
+        3,
+        1.9
+      ]
+    }
+  ],
+  "im2gps3k (5-fold CV by photographer)": {
+    "all": {
+      "auto": {
+        "images": 2997,
+        "geoguessr_avg_score": 3482,
+        "median_km": 213.6,
+        "country_match": 0.677,
+        "within_1km": 0.133,
+        "within_25km": 0.328,
+        "within_200km": 0.492,
+        "within_750km": 0.68,
+        "within_2500km": 0.84
+      },
+      "fixed": {
+        "images": 2997,
+        "geoguessr_avg_score": 3495,
+        "median_km": 201.5,
+        "country_match": 0.677,
+        "within_1km": 0.135,
+        "within_25km": 0.344,
+        "within_200km": 0.498,
+        "within_750km": 0.682,
+        "within_2500km": 0.84,
+        "gain_vs_auto": 13.3,
+        "gain_vs_auto_95ci": [
+          7.2,
+          20.3
+        ],
+        "gain_vs_fixed": 0.0,
+        "gain_vs_fixed_95ci": [
+          0.0,
+          0.0
+        ]
+      },
+      "rule": {
+        "images": 2997,
+        "geoguessr_avg_score": 3530,
+        "median_km": 174.6,
+        "country_match": 0.683,
+        "within_1km": 0.126,
+        "within_25km": 0.371,
+        "within_200km": 0.513,
+        "within_750km": 0.689,
+        "within_2500km": 0.841,
+        "gain_vs_auto": 48.4,
+        "gain_vs_auto_95ci": [
+          24.8,
+          72.3
+        ],
+        "gain_vs_fixed": 35.0,
+        "gain_vs_fixed_95ci": [
+          11.6,
+          58.6
+        ]
+      },
+      "lr": {
+        "images": 2997,
+        "geoguessr_avg_score": 3551,
+        "median_km": 152.1,
+        "country_match": 0.687,
+        "within_1km": 0.141,
+        "within_25km": 0.392,
+        "within_200km": 0.522,
+        "within_750km": 0.696,
+        "within_2500km": 0.84,
+        "gain_vs_auto": 69.3,
+        "gain_vs_auto_95ci": [
+          45.1,
+          95.1
+        ],
+        "gain_vs_fixed": 56.0,
+        "gain_vs_fixed_95ci": [
+          32.1,
+          80.8
+        ]
+      },
+      "hgb": {
+        "images": 2997,
+        "geoguessr_avg_score": 3544,
+        "median_km": 142.8,
+        "country_match": 0.68,
+        "within_1km": 0.141,
+        "within_25km": 0.401,
+        "within_200km": 0.527,
+        "within_750km": 0.695,
+        "within_2500km": 0.834,
+        "gain_vs_auto": 61.7,
+        "gain_vs_auto_95ci": [
+          22.2,
+          103.2
+        ],
+        "gain_vs_fixed": 48.3,
+        "gain_vs_fixed_95ci": [
+          9.0,
+          89.4
+        ]
+      }
+    },
+    "outdoor (prob_indoor < 0.5)": {
+      "auto": {
+        "images": 2467,
+        "geoguessr_avg_score": 3632,
+        "median_km": 151.4,
+        "country_match": 0.697,
+        "within_1km": 0.144,
+        "within_25km": 0.354,
+        "within_200km": 0.533,
+        "within_750km": 0.719,
+        "within_2500km": 0.859
+      },
+      "fixed": {
+        "images": 2467,
+        "geoguessr_avg_score": 3647,
+        "median_km": 137.5,
+        "country_match": 0.697,
+        "within_1km": 0.146,
+        "within_25km": 0.372,
+        "within_200km": 0.54,
+        "within_750km": 0.721,
+        "within_2500km": 0.859,
+        "gain_vs_auto": 15.0,
+        "gain_vs_auto_95ci": [
+          7.9,
+          22.6
+        ],
+        "gain_vs_fixed": 0.0,
+        "gain_vs_fixed_95ci": [
+          0.0,
+          0.0
+        ]
+      },
+      "rule": {
+        "images": 2467,
+        "geoguessr_avg_score": 3685,
+        "median_km": 114.4,
+        "country_match": 0.706,
+        "within_1km": 0.131,
+        "within_25km": 0.4,
+        "within_200km": 0.553,
+        "within_750km": 0.728,
+        "within_2500km": 0.861,
+        "gain_vs_auto": 52.6,
+        "gain_vs_auto_95ci": [
+          26.8,
+          78.5
+        ],
+        "gain_vs_fixed": 37.6,
+        "gain_vs_fixed_95ci": [
+          11.3,
+          62.8
+        ]
+      },
+      "lr": {
+        "images": 2467,
+        "geoguessr_avg_score": 3708,
+        "median_km": 102.2,
+        "country_match": 0.71,
+        "within_1km": 0.15,
+        "within_25km": 0.421,
+        "within_200km": 0.565,
+        "within_750km": 0.737,
+        "within_2500km": 0.86,
+        "gain_vs_auto": 75.1,
+        "gain_vs_auto_95ci": [
+          46.1,
+          102.7
+        ],
+        "gain_vs_fixed": 60.0,
+        "gain_vs_fixed_95ci": [
+          31.0,
+          86.3
+        ]
+      },
+      "hgb": {
+        "images": 2467,
+        "geoguessr_avg_score": 3715,
+        "median_km": 95.0,
+        "country_match": 0.704,
+        "within_1km": 0.148,
+        "within_25km": 0.429,
+        "within_200km": 0.571,
+        "within_750km": 0.74,
+        "within_2500km": 0.857,
+        "gain_vs_auto": 82.4,
+        "gain_vs_auto_95ci": [
+          40.2,
+          124.3
+        ],
+        "gain_vs_fixed": 67.4,
+        "gain_vs_fixed_95ci": [
+          24.7,
+          108.9
+        ]
+      }
+    }
+  },
+  "rule_trained_on_all": [
+    3,
+    1.9
+  ],
+  "lr_coefficients": {
+    "auto_logp": 0.298,
+    "auto_rank": 0.178,
+    "mp16_mass": 0.707,
+    "mp16_rank": 0.167,
+    "is_mp16": -0.275,
+    "near10": 3.025,
+    "near50": 0.451,
+    "log_dist_auto_top": -0.718,
+    "country_logp": 0.308,
+    "top1_sim_x_mp16": 0.655,
+    "top5_sim_x_mp16": -0.198,
+    "agree25_x_mp16": 0.06,
+    "agree200_x_mp16": -0.136,
+    "top1_sim_x_near10": -1.847,
+    "agree25_x_near10": -0.452
+  },
+  "im2gps (trained on all of im2gps3k)": {
+    "all": {
+      "auto": {
+        "images": 237,
+        "geoguessr_avg_score": 4005,
+        "median_km": 85.5,
+        "country_match": 0.768,
+        "within_1km": 0.173,
+        "within_25km": 0.422,
+        "within_200km": 0.612,
+        "within_750km": 0.814,
+        "within_2500km": 0.932
+      },
+      "fixed": {
+        "images": 237,
+        "geoguessr_avg_score": 4012,
+        "median_km": 76.9,
+        "country_match": 0.772,
+        "within_1km": 0.177,
+        "within_25km": 0.451,
+        "within_200km": 0.62,
+        "within_750km": 0.814,
+        "within_2500km": 0.932,
+        "gain_vs_auto": 6.9,
+        "gain_vs_auto_95ci": [
+          -5.8,
+          20.5
+        ],
+        "gain_vs_fixed": 0.0,
+        "gain_vs_fixed_95ci": [
+          0.0,
+          0.0
+        ]
+      },
+      "rule": {
+        "images": 237,
+        "geoguessr_avg_score": 4040,
+        "median_km": 27.2,
+        "country_match": 0.776,
+        "within_1km": 0.152,
+        "within_25km": 0.498,
+        "within_200km": 0.641,
+        "within_750km": 0.806,
+        "within_2500km": 0.928,
+        "gain_vs_auto": 35.3,
+        "gain_vs_auto_95ci": [
+          -36.2,
+          107.3
+        ],
+        "gain_vs_fixed": 28.4,
+        "gain_vs_fixed_95ci": [
+          -42.4,
+          98.6
+        ]
+      },
+      "lr": {
+        "images": 237,
+        "geoguessr_avg_score": 4068,
+        "median_km": 19.7,
+        "country_match": 0.789,
+        "within_1km": 0.186,
+        "within_25km": 0.519,
+        "within_200km": 0.641,
+        "within_750km": 0.81,
+        "within_2500km": 0.932,
+        "gain_vs_auto": 63.5,
+        "gain_vs_auto_95ci": [
+          4.3,
+          126.4
+        ],
+        "gain_vs_fixed": 56.6,
+        "gain_vs_fixed_95ci": [
+          -1.3,
+          119.6
+        ]
+      },
+      "hgb": {
+        "images": 237,
+        "geoguessr_avg_score": 3996,
+        "median_km": 25.5,
+        "country_match": 0.776,
+        "within_1km": 0.194,
+        "within_25km": 0.498,
+        "within_200km": 0.646,
+        "within_750km": 0.793,
+        "within_2500km": 0.907,
+        "gain_vs_auto": -8.8,
+        "gain_vs_auto_95ci": [
+          -106.6,
+          90.1
+        ],
+        "gain_vs_fixed": -15.7,
+        "gain_vs_fixed_95ci": [
+          -111.3,
+          83.6
+        ]
+      }
+    }
+  },
+  "osv5m_sample (trained on all of im2gps3k)": {
+    "all": {
+      "auto": {
+        "images": 500,
+        "geoguessr_avg_score": 3953,
+        "median_km": 86.4,
+        "country_match": 0.798,
+        "within_1km": 0.0,
+        "within_25km": 0.302,
+        "within_200km": 0.622,
+        "within_750km": 0.798,
+        "within_2500km": 0.912
+      },
+      "fixed": {
+        "images": 500,
+        "geoguessr_avg_score": 3953,
+        "median_km": 86.4,
+        "country_match": 0.798,
+        "within_1km": 0.0,
+        "within_25km": 0.302,
+        "within_200km": 0.622,
+        "within_750km": 0.798,
+        "within_2500km": 0.912,
+        "gain_vs_auto": 0.0,
+        "gain_vs_auto_95ci": [
+          0.0,
+          0.0
+        ],
+        "gain_vs_fixed": 0.0,
+        "gain_vs_fixed_95ci": [
+          0.0,
+          0.0
+        ]
+      },
+      "rule": {
+        "images": 500,
+        "geoguessr_avg_score": 3953,
+        "median_km": 86.4,
+        "country_match": 0.798,
+        "within_1km": 0.0,
+        "within_25km": 0.302,
+        "within_200km": 0.622,
+        "within_750km": 0.798,
+        "within_2500km": 0.912,
+        "gain_vs_auto": 0.0,
+        "gain_vs_auto_95ci": [
+          0.0,
+          0.0
+        ],
+        "gain_vs_fixed": 0.0,
+        "gain_vs_fixed_95ci": [
+          0.0,
+          0.0
+        ]
+      },
+      "lr": {
+        "images": 500,
+        "geoguessr_avg_score": 3951,
+        "median_km": 87.0,
+        "country_match": 0.798,
+        "within_1km": 0.0,
+        "within_25km": 0.3,
+        "within_200km": 0.622,
+        "within_750km": 0.798,
+        "within_2500km": 0.912,
+        "gain_vs_auto": -1.2,
+        "gain_vs_auto_95ci": [
+          -3.6,
+          0.0
+        ],
+        "gain_vs_fixed": -1.2,
+        "gain_vs_fixed_95ci": [
+          -3.6,
+          0.0
+        ]
+      },
+      "hgb": {
+        "images": 500,
+        "geoguessr_avg_score": 3952,
+        "median_km": 86.4,
+        "country_match": 0.798,
+        "within_1km": 0.0,
+        "within_25km": 0.302,
+        "within_200km": 0.622,
+        "within_750km": 0.798,
+        "within_2500km": 0.912,
+        "gain_vs_auto": -0.5,
+        "gain_vs_auto_95ci": [
+          -1.2,
+          0.0
+        ],
+        "gain_vs_fixed": -0.5,
+        "gain_vs_fixed_95ci": [
+          -1.2,
+          0.0
+        ]
+      }
+    }
+  }
+}

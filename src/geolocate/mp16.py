@@ -193,6 +193,7 @@ class MP16Settings:
     radius_km: float = 25.0
     guesses: int = 5  # auto's and mp16's guesses that become candidates
     neighbours: int = 50
+    reranker: bool = True  # everyday photos: learned reranker (mp16_rerank.npz) instead of weight_everyday
 
 
 def combine_ranked(auto_ll, auto_p, mp_ll, mp_p, w: float, radius_km: float = 25.0):
@@ -223,8 +224,9 @@ def mp16_vote(latlon: np.ndarray, sims: np.ndarray, k: int = 5) -> tuple[np.ndar
 class MP16Locator:
     """`auto`, plus a lookup among 4.1M geotagged Flickr photos (G3's MP16 index).
 
-    Same interface as GeoCLIPLocator. Needs g3.pth, g3.index (38 GB) and the
-    MP16-Pro metadata (scripts/download_mp16.py). Slow on CPU: every call reads
+    Same interface as GeoCLIPLocator. Everyday photos are reranked by a small
+    learned model (mp16_rerank.py, scripts/eval_mp16_rerank.py); street photos
+    keep auto's guesses. Needs g3.pth, g3.index (38 GB) and the MP16-Pro metadata (scripts/download_mp16.py). Slow on CPU: every call reads
     the whole index from disk once (~1.5 min), however many photos it gets, so
     pass many photos at once."""
 
@@ -243,6 +245,11 @@ class MP16Locator:
             raise ValueError(f"g3.index has {len(self.index):,} rows but the metadata {len(self.latlon):,}")
         self.encoder = G3Encoder()
         self.auto = AutoLocator()
+        self.scorer = None
+        if settings.reranker:
+            from .mp16_rerank import MODEL_FILE, LinearScorer
+
+            self.scorer = LinearScorer.load(MODEL_FILE) if MODEL_FILE.exists() else None
 
     def predict(self, images, top_k: int = 5):
         from .model import Guess
@@ -255,9 +262,19 @@ class MP16Locator:
             head = guesses[: s.guesses]
             a_p = np.array([g.prob for g in head], float)
             m_ll, m_p = mp16_vote(self.latlon[rows[n]], sims[n], s.guesses)
-            w = s.weight_street if self.auto.last_is_street[n] else s.weight_everyday
-            cands, scores, order = combine_ranked([[g.lat, g.lon] for g in head], a_p / max(a_p.sum(), 1e-12),
-                                                  m_ll, m_p / max(m_p.sum(), 1e-12), w, s.radius_km)
+            street = bool(self.auto.last_is_street[n])
+            w = s.weight_street if street else s.weight_everyday
+            a_ll, a_pn, m_pn = [[g.lat, g.lon] for g in head], a_p / max(a_p.sum(), 1e-12), m_p / max(m_p.sum(), 1e-12)
+            if not street and self.scorer is not None and n in self.auto.last_country_p:
+                from .mp16_rerank import candidate_features, country_logp
+
+                pts = np.concatenate([np.asarray(a_ll, float).reshape(-1, 2), m_ll])
+                clp, _ = country_logp(pts, self.auto.last_country_p[n], self.auto.everyday.country.codes)
+                cands, f = candidate_features(a_ll, a_pn, m_ll, m_pn, self.latlon[rows[n]], sims[n], clp)
+                z = self.scorer.score(f)
+                scores, order, w = 1 / (1 + np.exp(-z)), np.argsort(-z, kind="stable"), 1.0
+            else:
+                cands, scores, order = combine_ranked(a_ll, a_pn, m_ll, m_pn, w, s.radius_km)
             out, kept = [], []
             for o in order:
                 if any(haversine_km(*cands[o], *c) <= s.radius_km for c in kept):
