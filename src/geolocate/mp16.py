@@ -164,8 +164,12 @@ def rescore(index: np.ndarray, queries: np.ndarray, cand_rows: np.ndarray, k: in
 def shortlist_search(vectors: np.ndarray, queries: np.ndarray, k: int, chunk: int = 262144) -> np.ndarray:
     """(nq, k) rows with the highest approximate scores, one pass over `vectors` (float16, in RAM).
 
-    Uses torch: numpy converts float16 to float32 ~40x slower. Scores are float32."""
-    import torch
+    Uses torch when available: numpy converts float16 to float32 ~40x slower. Scores are float32."""
+    try:
+        import torch
+    except ImportError:  # plain numpy: same result, slower
+        ids, _ = search(vectors, queries, k=k, chunk=chunk)
+        return ids
 
     v = torch.from_numpy(np.ascontiguousarray(vectors))
     q = torch.from_numpy(np.ascontiguousarray(queries, dtype=np.float32)).T.contiguous()  # (dim, nq)
