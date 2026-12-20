@@ -16,3 +16,6 @@ Times are local (Europe, laptop clock).
 - 05:00 — im2gps3k candidate cache finished (188 batches, ~83 s per 16 photos once the CPU was free). Part A scored (`results/im2gps3k/summary.md`): auto 3,482 (95% ±64) on all 2,997, 3,632 (±65) on the 2,467 outdoor photos; GeoCLIP+StreetCLIP is equal (99% of photos routed there), GeoCLIP alone 3,406 / 3,568, street lookup 2,776 / 3,008.
 - 05:10 — Wrote `results/mp16/summary.md` (status + how to finish) and the README sections. Next: tests, commit, push, PR.
 - 05:01 — Tests: 45 passed. Committed, pushed `overnight-everyday`, opened https://github.com/BGregro/image-location-search/pull/10.
+- 10:05 — (after the night) Hugging Face login available. Downloaded the MP16-Pro metadata (4,122,119 rows, matches the index), re-ran the search (instant, from the saved state) to add coordinates.
+  Near-truth check passed: im2gps3k top-1 neighbour ≤25 km for 33.8% vs 0.4% for random MP16 photos. No test photo is in MP16.
+  `eval_mp16.py`: auto + mp16 on im2gps3k outdoor **+15.0 (95% +7.9 to +22.6)** → win; OSV-5M unchanged with the fixed setting (street weight 0). Added opt-in `--method mp16` (MP16Locator). End-to-end on Im2GPS reproduces the cached eval exactly (4,012), 6.5 s/photo in one batch.

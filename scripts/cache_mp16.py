@@ -29,10 +29,9 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from geolocate.mp16 import G3Encoder, g3_dir, open_index, search
+from geolocate.mp16 import G3Encoder, g3_dir, latlon_table, open_index, search
 
 K = 50
-METADATA = "mp16/metadata/MP16_Pro_filtered.csv"
 
 
 def encode(data: Path, encoder, batch: int = 32) -> np.ndarray:
@@ -59,11 +58,8 @@ def encode(data: Path, encoder, batch: int = 32) -> np.ndarray:
 
 def coordinates(rows: np.ndarray) -> np.ndarray | None:
     """(…, 2) lat/lon of index rows from the MP16-Pro metadata, or None if it isn't downloaded."""
-    f = g3_dir() / METADATA
-    if not f.exists():
-        return None
-    meta = pd.read_csv(f, usecols=["LAT", "LON"], dtype={"LAT": np.float32, "LON": np.float32})
-    return meta[["LAT", "LON"]].to_numpy()[rows]
+    ll = latlon_table()
+    return None if ll is None else ll[rows]
 
 
 def main() -> None:
@@ -129,6 +125,33 @@ def check(args) -> None:
     print(f"{used} photos compared ({'full index' if args.rows is None else f'first {args.rows:,} rows only'})")
     print(f"top-5 overlap with G3's own neighbours: mean {np.mean(overlap):.1%}, all 5 same in {np.mean(np.array(overlap) == 1):.1%}")
     print(f"same top-1 neighbour: {np.mean(top1):.1%}")
+    near_truth(args.data if args.rows is None else [d])
+
+
+def near_truth(datas, n_random: int = 200, seed: int = 0) -> None:
+    """How often the neighbours sit near the true location, against random MP16 photos (chance)."""
+    from geolocate.same_place import cross_km
+
+    table = latlon_table()
+    if table is None:
+        print("near the truth: skipped (no MP16-Pro metadata)")
+        return
+    rand = table[np.random.default_rng(seed).integers(0, len(table), n_random)]
+    for d in datas:
+        f = d / "mp16_neighbours.jsonl"
+        if not f.exists():
+            continue
+        labels = pd.read_csv(d / "labels.csv", dtype={"id": str}).set_index("id")
+        recs = [json.loads(line) for line in f.read_text().splitlines()]
+        if "latlon" not in recs[0]:
+            continue
+        truth = labels.loc[[str(r["id"]) for r in recs], ["latitude", "longitude"]].to_numpy(float)
+        top1 = np.array([cross_km(t[None], np.array(r["latlon"][:1]))[0, 0] for t, r in zip(truth, recs)])
+        any50 = np.array([(cross_km(t[None], np.array(r["latlon"]))[0] <= 25).any() for t, r in zip(truth, recs)])
+        chance = cross_km(truth, rand)
+        print(f"{d.name}: top-1 neighbour within 25 km {np.mean(top1 <= 25):.1%} (random MP16 photo {np.mean(chance <= 25):.1%}), "
+              f"within 200 km {np.mean(top1 <= 200):.1%} (random {np.mean(chance <= 200):.1%}); "
+              f"any of the top 50 within 25 km {np.mean(any50):.1%}; median top-1 {np.median(top1):,.0f} km (random {np.median(chance):,.0f} km)")
 
 
 if __name__ == "__main__":

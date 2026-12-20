@@ -37,10 +37,13 @@ class Location:
 # "zoom": "auto", then fetch Mapillary street photos around each top guess and
 #   rerank the guesses by how much their surroundings look like the photo (see
 #   zoom.py). Needs MAPILLARY_TOKEN; sends guessed coordinates, never the photo.
+# "mp16": "auto", plus a lookup among 4.1M geotagged Flickr photos (G3's MP16
+#   index, see mp16.py) that moves everyday photos' guesses. Needs ~40 GB of
+#   downloads and the gated MP16-Pro metadata; ~1.5 min per call on CPU.
 # "geoclip": GeoCLIP alone (the baseline).
 # "clip" / "streetclip": GeoCLIP reranked by a zero-shot country classifier
 #   (see rerank.py). Results for each are in results/.
-METHODS = ("auto", "clues", "zoom", "retrieval", "geoclip", "clip", "streetclip")
+METHODS = ("auto", "clues", "zoom", "mp16", "retrieval", "geoclip", "clip", "streetclip")
 DEFAULT_METHOD = "auto"
 
 _locators: dict = {}
@@ -60,6 +63,10 @@ def _get_locator(method: str):
             from .zoom import ZoomLocator
 
             _locators[method] = ZoomLocator()
+        elif method == "mp16":
+            from .mp16 import MP16Locator
+
+            _locators[method] = MP16Locator()
         elif method == "retrieval":
             from .retrieval import RetrievalLocator
 

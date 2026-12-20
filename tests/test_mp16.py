@@ -48,3 +48,40 @@ def test_chunked_search_equals_brute_force_and_resumes(tmp_path):
     search(index[:300], q, k=7, chunk=64, state=state, save_every=1)  # a different index size: not reused
     ids2, _ = search(index, q, k=7, chunk=64, state=state, save_every=1)
     assert np.array_equal(ids2, want)
+
+
+def test_combine_ranked_weight_zero_keeps_auto_order():
+    from geolocate.mp16 import combine_ranked
+
+    auto_ll = [[48.85, 2.35], [51.5, -0.12], [40.7, -74.0]]
+    auto_p = [0.5, 0.3, 0.2]
+    mp_ll, mp_p = [[51.5, -0.12], [35.7, 139.7]], [0.9, 0.1]
+    cands, scores, order = combine_ranked(auto_ll, auto_p, mp_ll, mp_p, 0.0)
+    assert list(order) == [0, 1, 3, 2, 4]  # auto's own guesses keep their order; ties keep auto's first
+
+
+def test_combine_ranked_mp16_votes_can_overtake():
+    from geolocate.mp16 import combine_ranked
+
+    auto_ll = [[48.85, 2.35], [51.5, -0.12]]
+    auto_p = [0.5, 0.4]
+    mp_ll, mp_p = [[51.51, -0.1], [35.7, 139.7]], [0.9, 0.1]  # London again, ~2 km away
+    cands, scores, order = combine_ranked(auto_ll, auto_p, mp_ll, mp_p, 0.2)
+    assert np.allclose(cands[order[0]], [51.5, -0.12])  # auto's own London guess comes first on the tie
+    assert np.isclose(scores[order[0]], 0.4 + 0.2 * 0.9)
+    _, _, order = combine_ranked(auto_ll, auto_p, mp_ll, mp_p, 0.05)
+    assert order[0] == 0  # a small weight isn't enough
+
+
+def test_latlon_table_caches_npy(tmp_path, monkeypatch):
+    from geolocate import mp16
+
+    monkeypatch.setenv("GEOLOCATE_CACHE", str(tmp_path))
+    assert mp16.latlon_table() is None
+    csv = mp16.g3_dir() / mp16.METADATA
+    csv.parent.mkdir(parents=True)
+    csv.write_text("IMG_ID,AUTHOR,LAT,LON\na.jpg,x,1.5,2.5\nb.jpg,y,-3.0,170.25\n")
+    ll = mp16.latlon_table()
+    assert ll.shape == (2, 2) and np.allclose(ll, [[1.5, 2.5], [-3.0, 170.25]])
+    assert csv.with_name("latlon.npy").exists()
+    assert np.allclose(mp16.latlon_table(), ll)

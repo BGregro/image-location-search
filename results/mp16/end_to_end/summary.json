@@ -1,0 +1,20 @@
+{
+  "images": 237,
+  "median_km": 76.9,
+  "mean_km": 901.5,
+  "geoguessr_avg_score": 4012,
+  "accuracy": {
+    "street (1 km)": 0.177,
+    "city (25 km)": 0.451,
+    "region (200 km)": 0.62,
+    "country (750 km)": 0.814,
+    "continent (2500 km)": 0.932
+  },
+  "country_match": 0.772,
+  "top5_best_median_km": 6.4,
+  "seconds_per_image": 6.53,
+  "by_confidence": {
+    "high_half_median_km": 2.2,
+    "low_half_median_km": 405.6
+  }
+}

@@ -1,37 +1,55 @@
-# MP16 lookup with G3's index: status
+# MP16 lookup (4.1M Flickr photos, G3's index): does it help?
 
-**Not evaluated yet: the coordinates of the indexed photos are missing.** Everything up to the coordinates is done and checked.
+Fixed setting (what `--method mp16` would ship): everyday weight 0.2 tuned on all of im2gps3k, street weight 0 tuned on all of osv5m_sample. On those sets the fixed row is in-sample; elsewhere it is a clean test.
 
-## What was done
+Checks (overlap with G3's own neighbours, neighbours near the truth vs chance, leakage) and cost: [checks.md](checks.md).
 
-- **Index:** `g3.index` from [Jia-py/G3-checkpoint](https://huggingface.co/Jia-py/G3-checkpoint) (38 GB, FAISS `IndexFlatIP`, d = 2304, 4,122,119 vectors). The header was checked (45 bytes, then the float32 block, which matches the file size exactly). The float block is memory-mapped and searched in 32,768-row chunks, all queries in one pass, with resumable state (`src/geolocate/mp16.py`). No faiss.
-- **Query encoder:** rebuilt from G3's code (`IndexSearch.py`, commit b4e3acf). It is CLIP ViT-L/14 → `visual_projection` → concat(norm(e), norm(MLP₁(e)), norm(MLP₂(e))), with all weights from `g3.pth`, loaded with `weights_only=True`.
-- **Search:** top-50 neighbours for im2gps3k (2,997), Im2GPS (237) and the OSV-5M sample (500), in `<data>/mp16_neighbours.jsonl` (rows and similarities).
+## im2gps3k: all, 2997 photos (19 routed as street photos)
 
-## Check: do our vectors find G3's neighbours?
+| | GeoGuessr avg | Median km | Country | ≤1 km | ≤25 km | ≤200 km | ≤750 km | ≤2,500 km |
+|---|---|---|---|---|---|---|---|---|
+| auto (default) | 3,482 | 213.6 | 67.7% | 13.3% | 32.8% | 49.2% | 68.0% | 84.0% |
+| mp16 alone | 3,242 | 277.5 | 61.3% | 11.9% | 35.3% | 46.7% | 62.3% | 78.1% |
+| auto + mp16 (2-fold CV) | 3,495 | 201.5 | 67.7% | 13.5% | 34.4% | 49.8% | 68.2% | 84.0% |
+| auto + mp16 (fixed setting, in-sample) | 3,495 | 201.5 | 67.7% | 13.5% | 34.4% | 49.8% | 68.2% | 84.0% |
 
-Compared against G3's own `I_g3_im2gps3k.npy` (2,997 photos):
+GeoGuessr gain per photo, 2-fold CV: +13.3 (95% bootstrap range +7.2 to +20.3); fixed setting: +13.3 (+7.2 to +20.3).
 
-| | |
-|---|---|
-| mean top-5 overlap | **98.3%** |
-| all 5 identical | 91.7% |
-| same top-1 neighbour | 98.0% |
+## im2gps3k: outdoor (prob_indoor < 0.5), 2467 photos (19 routed as street photos)
 
-This passes the ≥80% bar, so the encoder and the search reproduce G3's retrieval.
+| | GeoGuessr avg | Median km | Country | ≤1 km | ≤25 km | ≤200 km | ≤750 km | ≤2,500 km |
+|---|---|---|---|---|---|---|---|---|
+| auto (default) | 3,632 | 151.4 | 69.7% | 14.4% | 35.4% | 53.3% | 71.9% | 85.9% |
+| mp16 alone | 3,423 | 188.4 | 64.2% | 12.1% | 37.9% | 50.8% | 66.6% | 81.2% |
+| auto + mp16 (2-fold CV) | 3,647 | 137.5 | 69.7% | 14.6% | 37.2% | 54.0% | 72.1% | 85.9% |
+| auto + mp16 (fixed setting, in-sample) | 3,647 | 137.5 | 69.7% | 14.6% | 37.2% | 54.0% | 72.1% | 85.9% |
 
-## What is blocked
+GeoGuessr gain per photo, 2-fold CV: +15.0 (95% bootstrap range +7.9 to +22.6); fixed setting: +15.0 (+7.9 to +22.6).
 
-Row *i* → coordinates comes from `metadata/MP16_Pro_filtered.csv` in the gated dataset [Jia-py/MP16-Pro](https://huggingface.co/datasets/Jia-py/MP16-Pro). This machine has no Hugging Face login, so it could not be downloaded, and G3-checkpoint itself has no coordinates. Without them, the "neighbours near the truth more than chance" check and the evaluation (`scripts/eval_mp16.py`: mp16 vote alone, auto + mp16 with 2-fold CV weights per photo kind, 95% bootstrap ranges) could not run. `eval_mp16.py` was tested on synthetic neighbours: with weight 0 it reproduces auto exactly.
+Weights chosen per fold (im2gps3k): [{'street': 0, 'everyday': 0.2}, {'street': 0.5, 'everyday': 0.2}]
 
-## Cost
+## im2gps: all, 237 photos (2 routed as street photos)
 
-- Full search for all 3,734 photos at once: about 12 minutes (≈ 0.19 s per photo), while sharing the CPU with another job.
-- One photo on its own: a full pass over the 38 GB index from disk, measured at about 1.4 minutes (~440 MB/s, disk-bound). The index is larger than this machine's RAM (31.5 GB), so it can't stay in memory.
+| | GeoGuessr avg | Median km | Country | ≤1 km | ≤25 km | ≤200 km | ≤750 km | ≤2,500 km |
+|---|---|---|---|---|---|---|---|---|
+| auto (default) | 4,005 | 85.5 | 76.8% | 17.3% | 42.2% | 61.2% | 81.4% | 93.2% |
+| mp16 alone | 3,681 | 47.1 | 68.8% | 14.8% | 47.3% | 58.6% | 70.0% | 86.1% |
+| auto + mp16 (2-fold CV) | 4,012 | 76.9 | 77.2% | 17.7% | 45.1% | 62.0% | 81.4% | 93.2% |
+| auto + mp16 (fixed setting) | 4,012 | 76.9 | 77.2% | 17.7% | 45.1% | 62.0% | 81.4% | 93.2% |
 
-## To finish
+GeoGuessr gain per photo, 2-fold CV: +6.9 (95% bootstrap range -5.8 to +20.5); fixed setting: +6.9 (-5.8 to +20.5).
 
-1. Accept the terms at https://huggingface.co/datasets/Jia-py/MP16-Pro and run `hf auth login`.
-2. `python scripts/download_mp16.py` (fetches only the metadata; the other files are already there).
-3. `python scripts/cache_mp16.py search`. The finished search state is saved, so this only adds coordinates to the jsonl files.
-4. `python scripts/eval_mp16.py`, which writes `results/mp16/summary.{md,json}` and replaces this file.
+Weights chosen per fold (im2gps): [{'street': 0, 'everyday': 0.2}, {'street': 0, 'everyday': 0.2}]
+
+## osv5m_sample: all, 500 photos (494 routed as street photos)
+
+| | GeoGuessr avg | Median km | Country | ≤1 km | ≤25 km | ≤200 km | ≤750 km | ≤2,500 km |
+|---|---|---|---|---|---|---|---|---|
+| auto (default) | 3,953 | 86.4 | 79.8% | 0.0% | 30.2% | 62.2% | 79.8% | 91.2% |
+| mp16 alone | 2,179 | 1,187.6 | 38.4% | 0.2% | 1.6% | 9.0% | 37.2% | 68.2% |
+| auto + mp16 (2-fold CV) | 3,949 | 87.0 | 79.6% | 0.0% | 30.0% | 62.2% | 79.8% | 91.2% |
+| auto + mp16 (fixed setting, in-sample) | 3,953 | 86.4 | 79.8% | 0.0% | 30.2% | 62.2% | 79.8% | 91.2% |
+
+GeoGuessr gain per photo, 2-fold CV: -3.8 (95% bootstrap range -9.4 to +0.0); fixed setting: +0.0 (+0.0 to +0.0).
+
+Weights chosen per fold (osv5m_sample): [{'street': 0, 'everyday': 0}, {'street': 0, 'everyday': 1.5}]
