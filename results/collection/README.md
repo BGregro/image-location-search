@@ -67,4 +67,28 @@ The task allowed a rule change only if the garden lands near São Paulo in a rea
 
 - **Keep `--group-threshold 0.5` and the current joining rule as defaults.** 0.4 merges more indoor pages into one confidently wrong place. 0.6 splits one scene into near-duplicate views whose agreement inflates confidence (Nairobi became "high").
 - **Keep `auto` as the default method for collections.** On this house, `mp16` is worse on the facade (360 km vs 11 km), no better on the garden, and slower (1,125 s and 19.9 GB vs 585 s and 12.3 GB for the evidence step).
-- **Next general fix worth testing:** person-free crops for photos with large masked areas, together with counting page gaps in photo-bearing pages. Together they joined the house correctly in the what-if run without changing any other place. Both need a labelled multi-collection test before becoming defaults.
+- **Person-free crops are not a general fix.** They were measured afterwards on 600 masked im2gps3k photos (see the next section and [results/mask_fill/summary.md](../mask_fill/summary.md)). There, crops lose about 400 GeoGuessr points against the grey masks. The garden is an exception.
+
+## Filling in the person masks (mask-fill)
+
+Question: do the grey masks themselves mislead the models, and does showing the models something else help?
+
+- **Test set:** 600 im2gps3k photos with at least 3% masked.
+- **Fills tried** (all on the masked copy only, never saved or shown): mean colour, OpenCV Telea and NS inpainting, LaMa inpainting, the largest person-free crop, and 2–3 crops.
+- **Result: none beat grey for `auto`.** `mean` came closest: +20 GeoGuessr points (95% range −48 to +85). The unmasked photo, an upper bound only, scores +412.
+- **Decision:** `grey` stays the default. The other fills are available as `--fill` for experiments.
+- **Full tables:** [results/mask_fill/summary.md](../mask_fill/summary.md).
+
+Re-run on this collection with `--fill mean` (the closest candidate). This is a what-if only, never used to choose:
+
+| run | facade (p45–46) | garden + pool (p39–42) | joined? | places |
+|---|---|---|---|---|
+| auto, grey (default) | São Paulo, 11 km, medium | Nairobi, 9,289 km, medium | no | 27 |
+| auto, mean | São Paulo, 11 km, medium | Nairobi, 9,289 km, medium | no | 29 |
+| mp16, grey | Rio de Janeiro, 360 km, medium | Nairobi, 9,289 km, medium | no | 27 |
+| mp16, mean | Rio de Janeiro, 360 km, medium | Nairobi, 9,289 km, medium | no | 25 |
+
+- **The house is unchanged.** Indoor pages and p43 keep the same guesses (one indoor page moves to a neighbouring Sydney suburb).
+- **Other places shift.** The mean fill changes the MegaLoc descriptors, so views elsewhere in the collection split or merge: auto 27 → 29 places, mp16 27 → 25.
+
+**Page gap counted in photo-bearing pages** (`CollectionSettings.photo_page_gap`, off by default). It was tested on all four runs above. Every grouping stayed identical (27/27, 29/29, 27/27, 25/25 places), and the garden and facade did not join, because the garden is still placed in Nairobi. The rule was to keep it only if it joins the house and changes nothing else. It doesn't join the house, so **it stays off**.

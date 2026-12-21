@@ -56,6 +56,8 @@ class CollectionSettings:
     doc_weight: float = 0.25  # weight of the rest of the document's text
     ocr_min_chars: int = 40  # OCR a page when its text layer has fewer characters
     merge_agreement: float = 0.25  # neighbouring scenes join when both support the joint guess this much
+    photo_page_gap: bool = False  # count the joining gap in pages that hold a kept photo (pages with no
+    # photo or only a blank one don't count), up to twice the gap in plain pages
 
 
 @dataclass
@@ -193,11 +195,19 @@ def extract(inputs, out: Path, masker, s: CollectionSettings, ocr=None, photo_re
 # --- 4. Grouping ---------------------------------------------------------------------
 
 
-def embed_photos(m, out: Path, embedder=None) -> np.ndarray:
-    """MegaLoc descriptors of the masked photos, cached in out/cache/megaloc.npz."""
+def fill_suffix(fill: str) -> str:
+    """Cache-name suffix: none for grey, the old behaviour, so old caches stay valid."""
+    return "" if fill == "grey" else f"_{fill}"
+
+
+def embed_photos(m, out: Path, embedder=None, fill: str = "grey") -> np.ndarray:
+    """MegaLoc descriptors of the masked photos, cached in out/cache/megaloc[_<fill>].npz.
+
+    With a fill other than grey (mask_fill.py), a photo shown as several views gets
+    the weighted mean of its views' descriptors, normalised again."""
     from PIL import Image
 
-    cache = out / "cache" / "megaloc.npz"
+    cache = out / "cache" / f"megaloc{fill_suffix(fill)}.npz"
     ids = [p["id"] for p in m["photos"]]
     have = {}
     if cache.exists():
@@ -209,10 +219,15 @@ def embed_photos(m, out: Path, embedder=None) -> np.ndarray:
             from .megaloc import MegaLocEmbedder
 
             embedder = MegaLocEmbedder()
+        from .mask_fill import fill_batch
+
         for i in range(0, len(todo), 16):
             ims = [Image.open(out / p["file"]).convert("RGB") for p in todo[i : i + 16]]
-            for p, v in zip(todo[i : i + 16], embedder.embed(ims)):
-                have[p["id"]] = v
+            views, weights, owner = fill_batch(ims, fill)
+            vecs = np.asarray(embedder.embed(views), np.float32)
+            for n, p in enumerate(todo[i : i + 16]):
+                v = (weights[owner == n, None] * vecs[owner == n]).sum(0)
+                have[p["id"]] = (v / max(float(np.linalg.norm(v)), 1e-12)).astype(np.float32)
         cache.parent.mkdir(exist_ok=True)
         np.savez(cache, ids=np.array(list(have)), vecs=np.stack(list(have.values())))
     return np.stack([have[i] for i in ids]) if ids else np.zeros((0, 1), np.float32)
@@ -284,7 +299,7 @@ def group_text(m, members, s: CollectionSettings) -> TextClues:
 EVIDENCE_CACHE = {"auto": "evidence_auto.npz", "mp16": "evidence_mp16v2.npz"}
 
 
-def photo_evidence(m, out: Path, method: str, log=print) -> dict[str, Evidence]:
+def photo_evidence(m, out: Path, method: str, log=print, fill: str = "grey") -> dict[str, Evidence]:
     """Candidate points per photo, cached in out/cache/ (EVIDENCE_CACHE).
 
     Both methods use geolocate-place's evidence (SamePlaceLocator), so the two tools
@@ -294,7 +309,8 @@ def photo_evidence(m, out: Path, method: str, log=print) -> dict[str, Evidence]:
 
     if method not in EVIDENCE_CACHE:
         raise ValueError(f"unknown method {method!r}")
-    cache = out / "cache" / EVIDENCE_CACHE[method]
+    name = EVIDENCE_CACHE[method]
+    cache = out / "cache" / name.replace(".npz", f"{fill_suffix(fill)}.npz")
     have: dict[str, Evidence] = {}
     if cache.exists():
         z = np.load(cache, allow_pickle=True)
@@ -306,7 +322,7 @@ def photo_evidence(m, out: Path, method: str, log=print) -> dict[str, Evidence]:
         images = [Image.open(out / p["file"]).convert("RGB") for p in todo]
         from .same_place import SamePlaceLocator
 
-        evs = SamePlaceLocator(method=method).evidence(images)
+        evs = SamePlaceLocator(method=method, fill=fill).evidence(images)
         for p, e in zip(todo, evs):
             have[p["id"]] = e
         cache.parent.mkdir(exist_ok=True)
@@ -372,20 +388,40 @@ def locate_group(scenes, evidence: dict[str, Evidence], clues: TextClues, fuse: 
     }
 
 
-def page_spans(members) -> dict[str, tuple[int, int]]:
+def photo_page_rank(photos) -> dict[tuple[str, int], int]:
+    """Position of each page among the pages of its document that hold a kept photo."""
+    pages: dict[str, set] = {}
+    for p in photos:
+        for src in p["sources"]:
+            if src["page"]:
+                pages.setdefault(src["doc"], set()).add(src["page"])
+    return {(d, pg): r for d, ps in pages.items() for r, pg in enumerate(sorted(ps))}
+
+
+def page_spans(members, rank=None) -> dict[str, tuple[int, int]]:
+    """First and last page per document; with `rank` (photo_page_rank), counted in photo pages."""
     spans: dict[str, tuple[int, int]] = {}
     for p in members:
         for src in p["sources"]:
             if src["page"]:
-                lo, hi = spans.get(src["doc"], (src["page"], src["page"]))
-                spans[src["doc"]] = (min(lo, src["page"]), max(hi, src["page"]))
+                x = rank[(src["doc"], src["page"])] if rank is not None else src["page"]
+                lo, hi = spans.get(src["doc"], (x, x))
+                spans[src["doc"]] = (min(lo, x), max(hi, x))
     return spans
 
 
-def touching(a, b, gap: int = 2) -> bool:
-    """Do two sets of photos sit on neighbouring pages of the same document?"""
-    sa, sb = page_spans(a), page_spans(b)
-    return any(d in sb and sa[d][0] - gap <= sb[d][1] and sb[d][0] - gap <= sa[d][1] for d in sa)
+def touching(a, b, gap: int = 2, rank=None) -> bool:
+    """Do two sets of photos sit on neighbouring pages of the same document?
+
+    With `rank` (photo_page_rank), the gap is counted in pages that hold a kept photo,
+    and the plain page gap may be at most twice `gap`."""
+
+    def near(sa, sb, g):
+        return any(d in sb and sa[d][0] - g <= sb[d][1] and sb[d][0] - g <= sa[d][1] for d in sa)
+
+    if rank is None:
+        return near(page_spans(a), page_spans(b), gap)
+    return near(page_spans(a, rank), page_spans(b, rank), gap) and near(page_spans(a), page_spans(b), 2 * gap)
 
 
 def merge_scenes(scenes, photos, evidence, s: CollectionSettings) -> list[list[int]]:
@@ -414,6 +450,7 @@ def merge_scenes(scenes, photos, evidence, s: CollectionSettings) -> list[list[i
             cache[key] = bool((sup[:, best] >= s.merge_agreement * sup.max(1)).all())
         return cache[key]
 
+    rank = photo_page_rank(photos) if s.photo_page_gap else None
     places = [list(idx) for idx in scenes]
     changed = True
     while changed:  # greedy: keep joining the first compatible neighbouring pair
@@ -421,7 +458,7 @@ def merge_scenes(scenes, photos, evidence, s: CollectionSettings) -> list[list[i
         for a in range(len(places)):
             for b in range(a + 1, len(places)):
                 pa, pb = [photos[i] for i in places[a]], [photos[i] for i in places[b]]
-                if touching(pa, pb) and compatible(places[a], places[b]):
+                if touching(pa, pb, rank=rank) and compatible(places[a], places[b]):
                     places[a] = sorted(places[a] + places[b])
                     del places[b]
                     changed = True
@@ -510,9 +547,12 @@ def write_report(m, groups, out: Path, method: str):
 
 
 def run(inputs, out, method: str = "auto", settings: CollectionSettings = CollectionSettings(),
-        ocr: str = "auto", photo_text: str = "none", sheets: bool = True, log=print) -> list[dict]:
+        ocr: str = "auto", photo_text: str = "none", sheets: bool = True, log=print,
+        fill: str | None = None) -> list[dict]:
+    from .mask_fill import DEFAULT_FILL
     from .masking import PersonMasker
 
+    fill = fill or DEFAULT_FILL
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     files = find_inputs(inputs)
@@ -540,10 +580,10 @@ def run(inputs, out, method: str = "auto", settings: CollectionSettings = Collec
     log(f"   {len(photos)} photos ({m['skipped']} blank skipped)")
 
     log("4. Grouping photos of the same place...")
-    vecs = embed_photos(m, out)
+    vecs = embed_photos(m, out, fill=fill)
     idx_groups = group(vecs, photos, settings)
 
-    evidence = photo_evidence(m, out, method, log) if method != "none" else {}
+    evidence = photo_evidence(m, out, method, log, fill) if method != "none" else {}
     n_scenes = len(idx_groups)
     scene_of = {i: k for k, idx in enumerate(idx_groups) for i in idx}
     if evidence:
@@ -571,9 +611,10 @@ def run(inputs, out, method: str = "auto", settings: CollectionSettings = Collec
             title = f"{g['id']}: {len(members)} photos | " + (
                 f"{loc['place']} | {loc['label']} confidence" if loc else "not located")
             contact_sheet(members, out, title, out / "contact_sheets" / f"{g['id']}.jpg")
+    rank = photo_page_rank(photos) if settings.photo_page_gap else None
     for g, idx in zip(groups, idx_groups):
         g["next_to"] = [h["id"] for h, jdx in zip(groups, idx_groups)
-                        if h is not g and touching([photos[i] for i in idx], [photos[j] for j in jdx])]
+                        if h is not g and touching([photos[i] for i in idx], [photos[j] for j in jdx], rank=rank)]
     (out / "groups.json").write_text(json.dumps(groups, indent=1, ensure_ascii=False), encoding="utf-8")
     write_report(m, groups, out, method)
     log(f"Done: {out / 'report.md'}")
@@ -596,9 +637,14 @@ def main(argv: list[str] | None = None) -> None:
                     help="OCR scanned pages without a text layer (needs tesseract)")
     ap.add_argument("--photo-text", default="none", choices=["none", "tesseract", "vlm"],
                     help="also read text inside photos (labels, signs); vlm is slow but reads small text")
+    from .mask_fill import DEFAULT_FILL, FILLS
+
+    ap.add_argument("--fill", choices=FILLS, default=DEFAULT_FILL,
+                    help="how the grey person masks are shown to the models (only for embedding; the saved photos "
+                         "stay masked with grey); grey = as saved. See results/mask_fill")
     args = ap.parse_args(argv)
     s = CollectionSettings(group_threshold=args.group_threshold)
-    run(args.inputs, args.out, args.method, s, args.ocr, args.photo_text)
+    run(args.inputs, args.out, args.method, s, args.ocr, args.photo_text, fill=args.fill)
 
 
 if __name__ == "__main__":

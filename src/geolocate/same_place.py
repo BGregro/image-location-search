@@ -200,11 +200,20 @@ class SamePlaceLocator:
     photos keep auto. The MP16 search runs once for all photos. mp16_share: weight of
     the reranker's candidates in each everyday photo's evidence, the rest staying on
     the plain auto cloud (0.5 was the better of the two settings tried, 0.5 and 1.0,
-    in scripts/eval_place_mp16.py)."""
+    in scripts/eval_place_mp16.py).
+
+    fill: how photos with grey person masks (masking.py) are shown to the models
+    (mask_fill.py). Photos without such masks are used as they are."""
 
     def __init__(self, settings: FuseSettings = DEFAULT_SETTINGS, batch_size: int = 8, method: str = "auto",
-                 mp16_share: float = 0.5):
+                 mp16_share: float = 0.5, fill: str | None = None):
+        from .mask_fill import DEFAULT_FILL, FILLS
         from .router import AutoLocator
+
+        fill = fill or DEFAULT_FILL
+        if fill not in FILLS:
+            raise ValueError(f"unknown fill {fill!r}")
+        self.fill = fill
 
         if method not in METHODS:
             raise ValueError(f"unknown method {method!r}")
@@ -217,6 +226,26 @@ class SamePlaceLocator:
         self.settings, self.batch_size, self.method, self.mp16_share = settings, batch_size, method, mp16_share
 
     def evidence(self, images) -> list[Evidence]:
+        """One Evidence per photo. A masked photo shown as several views (fill "crops")
+        gets the views' candidates together, each view's weights scaled by its share."""
+        if self.fill == "grey":
+            return self._evidence(images)
+        from .mask_fill import fill_batch
+
+        views, weights, owner = fill_batch(images, self.fill)
+        per_view = self._evidence(views)
+        out = []
+        for n in range(len(images)):
+            ks = np.flatnonzero(owner == n)
+            if len(ks) == 1:
+                out.append(per_view[ks[0]])
+                continue
+            main = per_view[ks[np.argmax(weights[ks])]]
+            out.append(Evidence(np.concatenate([per_view[k].latlon for k in ks]),
+                                np.concatenate([weights[k] * per_view[k].weight for k in ks]), main.method))
+        return out
+
+    def _evidence(self, images) -> list[Evidence]:
         from .rerank import rerank
         from .router import street_probability
 
@@ -318,11 +347,13 @@ def describe(paths, evidence, s: FuseSettings, top_k: int = 5, geocode: bool = T
 _locators: dict = {}
 
 
-def locate_same_place(paths, top_k: int = 5, use_exif: bool = True, geocode: bool = True, method: str = "auto") -> SamePlaceGuess:
+def locate_same_place(paths, top_k: int = 5, use_exif: bool = True, geocode: bool = True, method: str = "auto",
+                      fill: str | None = None) -> SamePlaceGuess:
     """Best guess of the one place where all photos in `paths` (files or folders) were taken."""
-    if method not in _locators:
-        _locators[method] = SamePlaceLocator(method=method)
-    return _locators[method].locate(paths, top_k, use_exif, geocode)
+    key = (method, fill)
+    if key not in _locators:
+        _locators[key] = SamePlaceLocator(method=method, fill=fill)
+    return _locators[key].locate(paths, top_k, use_exif, geocode)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -341,9 +372,15 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--method", choices=METHODS, default="auto",
                     help="auto (default), or mp16: everyday photos use the Flickr lookup with its learned reranker "
                          "(needs scripts/download_mp16.py and scripts/build_mp16_compact.py)")
+    from .mask_fill import DEFAULT_FILL, FILLS
+
+    ap.add_argument("--fill", choices=FILLS, default=DEFAULT_FILL,
+                    help="how photos whose people were masked with solid grey (geolocate-collection) are shown "
+                         "to the models; photos without grey masks are not changed (see results/mask_fill)")
     args = ap.parse_args(argv)
 
-    g = locate_same_place(args.images, top_k=args.top_k, use_exif=not args.ignore_exif, method=args.method)
+    g = locate_same_place(args.images, top_k=args.top_k, use_exif=not args.ignore_exif, method=args.method,
+                          fill=args.fill)
     if args.json:
         d = asdict(g)
         d["place"] = str(g.place) if g.place else None

@@ -7,3 +7,7 @@ logs/
 
 # geolocate-collection output (masked photos, contact sheets): never committed
 results/collection_*/
+
+# mask-fill evaluation: only the text summary is committed (per-photo rows carry dataset ids)
+results/mask_fill/*
+!results/mask_fill/summary.md

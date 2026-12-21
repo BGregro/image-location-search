@@ -234,7 +234,7 @@ def test_photos_from_different_batches_are_grouped_from_stored_embeddings(tmp_pa
     # photos 0 and 3 (batches 1 and 2) show the same place
     vec = {"p0.png": [1, 0, 0], "p1.png": [0, 1, 0], "p2.png": [0, 0, 1], "p3.png": [1, 0.05, 0]}
 
-    def fake_embed(m, out, embedder=None):
+    def fake_embed(m, out, embedder=None, fill="grey"):
         v = np.array([vec[p["sources"][0]["doc"]] for p in m["photos"]], float)
         return v / np.linalg.norm(v, axis=1, keepdims=True)
 
