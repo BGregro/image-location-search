@@ -134,6 +134,35 @@ Second test, same PDFs on a laptop CPU, `auto` vs `mp16` and group thresholds 0.
 
 Third test, mask fill: do the grey masks mislead the models in general? On 600 im2gps3k photos with at least 3% masked, filling the grey area before embedding did not beat plain grey. The fills tried were mean colour, OpenCV or LaMa inpainting, and person-free crops. `mean` came closest (+20 GeoGuessr points, 95% range −48 to +85), while crops lost about 400. So `grey` stays the default, and `--fill` (on `geolocate-collection` and `geolocate-place`) is there for experiments. Fills work from the masked copy only and are never saved or shown. Details: [results/mask_fill/summary.md](results/mask_fill/summary.md).
 
+## Huge document releases: bulk mode (no originals kept)
+
+For releases too big to keep (thousands of PDFs or multi-GB ZIP archives), `geolocate-bulk` downloads them a batch at a time and keeps **only** masked photos, embeddings and guesses. No original file and no unmasked image stays on the disk.
+
+```bash
+pip install -e ".[collection]"
+geolocate-bulk urls.txt -o out/                               # urls.txt: one PDF / image / ZIP URL per line
+geolocate-bulk urls.txt -o out/ --batch-size 10 --method mp16
+geolocate-bulk urls.txt -o out/ --work-dir C:\geolocate-tmp    # pick the temp folder yourself
+geolocate-bulk urls.txt -o out/ --header "Cookie: name=value" # if a download site needs a cookie (e.g. a consent step)
+```
+
+What happens to every download ([bulk.py](src/geolocate/bulk.py)):
+
+1. **The temp folder is outside OneDrive.** It defaults to the system temp folder (`%TEMP%\geolocate-bulk` on Windows). The tool refuses a temp folder inside OneDrive, Dropbox, Google Drive, iCloud or other synced folders, because they upload new files within seconds and keep deleted files in an online recycle bin. The output folder (masked photos only) may be anywhere, including OneDrive.
+2. **Originals stay in memory where possible.** A PDF or image up to 512 MB goes straight into memory and never touches the disk. Bigger files and ZIP archives are streamed to the temp folder; a single file is read into memory and deleted before its photos are looked at, and a ZIP is read one document at a time and deleted when done.
+3. **People are masked before anything is written** (as in `geolocate-collection`).
+4. **Deleted directly, not to the Recycle Bin.**
+5. **Cleaned up on every exit path:** after each batch, after an error, after Ctrl+C or closing the window. If the process is killed hard (power cut, Task Manager), the next start deletes the leftovers first. Libraries that make temp files of their own (Tesseract) are pointed at the same folder while it runs.
+6. **Checked:** after every batch the temp folder is verified empty, and at the end it is removed and verified gone. The result is printed and saved in `out/bulk_state.json` (`"temp_folder_removed": true`). If something can't be deleted, the run stops and names the file.
+
+A URL that fails (network error, broken file) is recorded and retried on the next run; re-running the same command resumes where it stopped. Photos from different batches are still grouped together at the end: grouping works from the stored masked photos and their cached MegaLoc embeddings, so a place that shows up in batch 1 and batch 40 ends up in one group.
+
+**What plain deletion can't do.** On an SSD a deleted file's data isn't overwritten straight away, and forensic tools can sometimes recover it until the drive reuses that space. No program can reliably "shred" single files on an SSD. The real protection is **full-disk encryption**: turn on BitLocker (Windows Pro) or Device Encryption (Windows Home: Settings > Privacy & security > Device encryption), so nothing on the disk is readable without your sign-in. Windows' page file can also hold pieces of memory; with BitLocker on it is encrypted too. Never download originals by hand into OneDrive or Downloads: give the URLs to `geolocate-bulk` instead.
+
+### Neighbourhood level (opt-in)
+
+The default stays at city level (0.1 degree, about 10 km). With `--detail neighbourhood` (or `geolocate-area out/` on an existing collection output), a group also gets an **area** about 2 km across, but only when the evidence supports it: the city guess is "high", at least two *different* views each point on their own to the same spot within about 2 km, and that spot holds at least 30% of the evidence. The area's centre is rounded to 0.01 degree (about 1 km) and it is shown as an area, never as a point or an address ([neighbourhood.py](src/geolocate/neighbourhood.py)). Treat it as a lead to check: on the benchmarks the models are within 1 km for only 0-16% of photos, and views of the same place share the same model's mistakes. Exact-property or address pinpointing is deliberately not part of the tool.
+
 ## Phone demo
 
 A web page where you upload a photo and see the guesses on a map. See [demo/README.md](demo/README.md) to run it on your computer and open it from your phone.
@@ -473,6 +502,8 @@ src/geolocate/
   mapillary.py Mapillary API client with an on-disk cache
   megaloc.py   loader for the MegaLoc place recognition model (groups photos of the same place)
   collection.py the `geolocate-collection` command: PDFs -> masked photos -> groups -> city guesses
+  bulk.py      the `geolocate-bulk` command: download in batches, keep only masked photos, delete originals
+  neighbourhood.py opt-in ~1 km areas where several views agree (`--detail neighbourhood`, `geolocate-area`)
   masking.py   masks every person with solid grey before a photo is saved or shown
   mask_fill.py what the models see for a masked photo (--fill; default grey, see results/mask_fill)
   doc_clues.py place names, countries, dates (and an address count) from document text

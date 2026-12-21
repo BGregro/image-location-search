@@ -27,6 +27,8 @@ dev = ["pytest>=8"]
 geolocate = "geolocate.cli:main"
 geolocate-place = "geolocate.same_place:main"
 geolocate-collection = "geolocate.collection:main"
+geolocate-bulk = "geolocate.bulk:main"
+geolocate-area = "geolocate.neighbourhood:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
