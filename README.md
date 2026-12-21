@@ -132,6 +132,8 @@ First test (3 PDFs, 107 photos, method `auto`, cloud CPU, ~20 min the first time
 
 Second test, same PDFs on a laptop CPU, `auto` vs `mp16` and group thresholds 0.4/0.5/0.6: see [results/collection/README.md](results/collection/README.md). `mp16` did not move the garden out of Nairobi and placed the facade in Rio de Janeiro instead of São Paulo, so `auto` and threshold 0.5 stay the defaults. The garden photos' large grey person masks turned out to be what pulled them to Nairobi.
 
+Third test, mask fill: do the grey masks mislead the models in general? On 600 im2gps3k photos with at least 3% masked, filling the grey area before embedding did not beat plain grey. The fills tried were mean colour, OpenCV or LaMa inpainting, and person-free crops. `mean` came closest (+20 GeoGuessr points, 95% range −48 to +85), while crops lost about 400. So `grey` stays the default, and `--fill` (on `geolocate-collection` and `geolocate-place`) is there for experiments. Fills work from the masked copy only and are never saved or shown. Details: [results/mask_fill/summary.md](results/mask_fill/summary.md).
+
 ## Phone demo
 
 A web page where you upload a photo and see the guesses on a map. See [demo/README.md](demo/README.md) to run it on your computer and open it from your phone.
@@ -454,7 +456,7 @@ python scripts/check_mp16_compact.py              # compare with the full scan, 
 - Clue reading with a bigger vision-language model on a GPU (Qwen3.5-9B or larger), and reading street names or shop names to search maps for the exact street.
 - Calibrate the StreetCLIP confidence so it means something on everyday photos.
 - A fast search index (e.g. FAISS) to cut the lookup from seconds to milliseconds.
-- Document collections: exact-property matching (satellite or aerial tiles of the guessed city, matched against roof and garden shapes), person-free crops for photos with large masked areas (plus counting page gaps in photo-bearing pages; see results/collection/README.md), and learning the view-joining threshold from labelled collections. A higher-resolution label pass is not worth it: photos are already read at their native embedded size.
+- Document collections: exact-property matching (satellite or aerial tiles of the guessed city, matched against roof and garden shapes), and learning the view-joining threshold from labelled collections. A higher-resolution label pass is not worth it: photos are already read at their native embedded size.
 
 ## Project layout
 
@@ -472,6 +474,7 @@ src/geolocate/
   megaloc.py   loader for the MegaLoc place recognition model (groups photos of the same place)
   collection.py the `geolocate-collection` command: PDFs -> masked photos -> groups -> city guesses
   masking.py   masks every person with solid grey before a photo is saved or shown
+  mask_fill.py what the models see for a masked photo (--fill; default grey, see results/mask_fill)
   doc_clues.py place names, countries, dates (and an address count) from document text
   photo_text.py read text inside photos: Tesseract OCR or the local Qwen3.5 VLM
   mp16.py      Flickr lookup with G3's MP16 index: memory-mapped search, G3 query encoder, MP16Locator
@@ -493,6 +496,7 @@ scripts/
   eval_mp16_rerank.py                                     learned reranker for auto + MP16 (trains mp16_rerank.npz)
   build_mp16_compact.py / check_mp16_compact.py           compact MP16 index (PCA-512 float16) and its check
   eval_place_mp16.py                                      geolocate-place with mp16 on photographer groups
+  prepare_people_set.py / eval_mask_fill.py              mask im2gps3k photos with people; compare mask fills
 tests/               unit tests (run with `pytest`)
 ```
 

@@ -96,6 +96,17 @@ def test_merge_scenes_joins_compatible_neighbours_only():
     assert [3] in places  # agrees, but far away in the document
 
 
+def test_photo_page_gap_skips_pages_without_photos():
+    # garden on p39-42, facade on p45-46; p43 holds another place, p44 has no kept photo
+    photos = [photo("g", page=42), photo("x", page=43), photo("f", page=45), photo("far", page=60)]
+    evidence = {"g": ev(SAO_PAULO), "x": ev(PARIS), "f": ev(SAO_PAULO), "far": ev(SAO_PAULO)}
+    plain = merge_scenes([[0], [1], [2], [3]], photos, evidence, CollectionSettings())
+    assert [0] in plain and [2] in plain  # 42 -> 45 is 3 pages: too far
+    joined = merge_scenes([[0], [1], [2], [3]], photos, evidence, CollectionSettings(photo_page_gap=True))
+    assert [0, 2] in joined  # 2 photo pages apart
+    assert [3] in joined  # next photo page, but 15 plain pages away
+
+
 def test_pool_counts_near_duplicates_once():
     p = pool([ev(SAO_PAULO), ev(SAO_PAULO), ev(RIO)])
     assert p.weight.sum() == pytest.approx(1)
