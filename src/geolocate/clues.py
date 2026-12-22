@@ -47,6 +47,35 @@ End with the line "Country:" followed by the most likely country."""
 
 ANSWER_CUE = "Country:"
 
+# The same checklist, but the readable text is copied out first (one pass instead of two).
+# scripts/cache_clue_text.py checks whether that hurts the country answer.
+CLUE_TEXT_PROMPT = CLUE_PROMPT.replace(
+    "Check each kind of clue below.",
+    'First write a line "Transcript:" followed by every readable word in the photo exactly as written '
+    "(signs, shop names, labels), or NONE if there is no readable text. "
+    "Then check each kind of clue below.",
+)
+
+
+def split_transcript(reading: str) -> tuple[str, str]:
+    """(transcribed text, clue lines) from an answer to CLUE_TEXT_PROMPT."""
+    import re
+
+    m = re.search(r"\**transcript\**:\**[ \t]*", reading, re.IGNORECASE)
+    if not m:
+        return "", reading.strip()
+    kinds = r"text|signs?|road|poles|vehicles|nature|buildings|other|country|clues"
+    rest = reading[m.end():]
+    end = re.search(rf"\n\s*[-*]*\s*\**({kinds})\b[^\n:]*:", rest, re.IGNORECASE)
+    text, clues = (rest[: end.start()], rest[end.start():]) if end else (rest, "")
+    return clean_text(text), (reading[: m.start()] + clues).strip()
+
+
+def clean_text(text: str) -> str:
+    """Transcribed lines without repeats (small models loop) and without "NONE"."""
+    lines = [l.strip() for l in text.splitlines()]
+    return "\n".join(dict.fromkeys(l for l in lines if l and l.strip(" .*-").upper() != "NONE"))
+
 
 def all_country_codes() -> list[str]:
     """ISO codes of every country in the offline reverse-geocoding table."""
@@ -122,8 +151,8 @@ class ClueReader:
         for c in self.codes:
             self.trie.add(tok.encode(" " + answer_name(c), add_special_tokens=False), c)
 
-    def _prompt(self, image):
-        msgs = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": CLUE_PROMPT}]}]
+    def _prompt(self, image, text: str = CLUE_PROMPT):
+        msgs = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": text}]}]
         return self.processor.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False, enable_thinking=False)
 
     def _inputs(self, text: str, image):
@@ -170,14 +199,27 @@ class ClueReader:
         im.thumbnail((self.max_side, self.max_side))
         return im
 
-    def read(self, image, with_direct: bool = False) -> ClueReading | tuple[ClueReading, dict]:
+    def transcribe(self, image, max_side: int = 1024, max_new_tokens: int = 96) -> str:
+        """The readable text in the photo, one item per line ("" if there is none)."""
+        from .photo_text import TRANSCRIBE_PROMPT
+
+        im = image.convert("RGB")
+        im.thumbnail((max_side, max_side))
+        inputs = self._inputs(self._prompt(im, TRANSCRIBE_PROMPT), im)
+        with self.torch.no_grad():
+            out = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False, repetition_penalty=1.1)
+        text = self.processor.tokenizer.decode(out[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True)
+        return clean_text(text)
+
+    def read(self, image, with_direct: bool = False,
+             prompt_text: str = CLUE_PROMPT) -> ClueReading | tuple[ClueReading, dict]:
         """Clues and country probabilities for one PIL image.
 
         with_direct=True also returns the country probabilities when the model
         answers straight away, without listing clues first (for comparison).
         """
         im = self._image(image)
-        prompt = self._prompt(im)
+        prompt = self._prompt(im, prompt_text)
         tok = self.processor.tokenizer
         inputs = self._inputs(prompt, im)
         with self.torch.no_grad():
