@@ -369,7 +369,8 @@ def locate_group(scenes, evidence: dict[str, Evidence], clues: TextClues, fuse: 
     if (t := text_evidence(clues)) is not None:
         names.append(TEXT)
         evs.append(t)
-    g = describe(names, evs, fuse, top_k=3, geocode=True)
+    masked = float(np.mean([p.get("masked_fraction", 0.0) for sc in scenes for p in sc]))
+    g = describe(names, evs, fuse, top_k=3, geocode=True, masked_fraction=masked)
     views = [ph for ph in g.photos if ph.image != TEXT]
     fit_share = sum(ph.verdict == "fits" for ph in views) / max(len(views), 1)
     text_fit = next((ph.verdict for ph in g.photos if ph.image == TEXT), None)
@@ -379,6 +380,8 @@ def locate_group(scenes, evidence: dict[str, Evidence], clues: TextClues, fuse: 
         "lat": r(g.lat), "lon": r(g.lon), "place": str(g.place) if g.place else None,
         "country": g.place.country if g.place else None,
         "confidence": round(g.confidence, 3),
+        "evidence_share": round(g.evidence_share, 3),
+        "masked_fraction": round(masked, 3),
         "label": confidence_label(g.confidence, fit_share, len(scenes), n_photos, text_fit == "fits"),
         "views_fitting": round(fit_share, 3),
         "text_clues_fit": text_fit,
@@ -534,7 +537,8 @@ def write_report(m, groups, out: Path, method: str):
                      f"{conf} | {fit} | {g['clues']} | {', '.join(g['next_to'][:3])} |")
     lines += [
         "",
-        "Confidence: the share of the combined evidence within 25 km of the guess. A view is a set of near-identical "
+        "Confidence: the estimated chance that the guess is within 25 km, from how much of the combined evidence "
+        "lies there and how much of the photos is masked (calibrated on public photos). A view is a set of near-identical "
         "photos (counted once). High needs two views, or a view and the text, to agree; a single photo is always low. A group's text clues come from inside its photos, its pages, pages nearby, and (at lower weight) "
         "the rest of its documents. Street addresses are only counted. 'Next to' lists groups on neighbouring "
         "pages: a group with a weak guess (an indoor floor, a close-up) was often taken at the same place as its "

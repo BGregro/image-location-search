@@ -11,3 +11,8 @@ results/collection_*/
 # mask-fill evaluation: only the text summary is committed (per-photo rows carry dataset ids)
 results/mask_fill/*
 !results/mask_fill/summary.md
+
+# clue-rerank evaluation: only the text summaries are committed
+results/clue_rerank/*
+!results/clue_rerank/summary.md
+!results/clue_rerank/NOTES.md

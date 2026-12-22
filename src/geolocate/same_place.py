@@ -40,6 +40,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .calibration import calibrate
 from .retrieval import EARTH_RADIUS_KM, VoteSettings
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".heic"}
@@ -85,11 +86,12 @@ class PhotoFit:
 class SamePlaceGuess:
     lat: float
     lon: float
-    confidence: float
+    confidence: float  # chance of being within 25 km (calibration.py)
     source: str  # "combined" or "exif"
     photos: list[PhotoFit]
     alternatives: list[dict] = field(default_factory=list)
     place: object | None = None
+    evidence_share: float = 1.0  # share of the evidence within 25 km; `confidence` is this, calibrated
 
     @property
     def map_url(self) -> str:
@@ -293,17 +295,33 @@ class SamePlaceLocator:
         images = [Image.open(p) for p in model_paths]
         try:
             model_ev = dict(zip(model_paths, self.evidence(images)))
+            masked = [masked_share(im) for im in images]
         finally:
             for im in images:
                 im.close()
         evidence = [
             Evidence(np.array([gps[p]], np.float64), np.ones(1), "exif") if gps[p] else model_ev[p] for p in paths
         ]
-        return describe(paths, evidence, self.settings, top_k, geocode)
+        return describe(paths, evidence, self.settings, top_k, geocode,
+                        masked_fraction=float(np.mean(masked)) if masked else 0.0)
 
 
-def describe(paths, evidence, s: FuseSettings, top_k: int = 5, geocode: bool = True) -> SamePlaceGuess:
-    """Fuse and turn the result into a SamePlaceGuess with per-photo agreement."""
+def masked_share(image) -> float:
+    """Part of the photo hidden by grey person masks (0 for a normal photo)."""
+    try:
+        from .mask_fill import grey_mask
+
+        return float(grey_mask(image).mean())
+    except ImportError:  # scipy is only needed for masked collections
+        return 0.0
+
+
+def describe(paths, evidence, s: FuseSettings, top_k: int = 5, geocode: bool = True,
+             masked_fraction: float = 0.0) -> SamePlaceGuess:
+    """Fuse and turn the result into a SamePlaceGuess with per-photo agreement.
+
+    masked_fraction: mean part of the photos hidden by person masks. It lowers the
+    confidence (calibration.py) and never moves the guess."""
     must = np.concatenate([np.full(len(e.weight), e.method == "exif") for e in evidence])
     points, _, sup, picks = fuse(evidence, s, top_k, must if must.any() else None)
     best = picks[0][0]
@@ -322,14 +340,18 @@ def describe(paths, evidence, s: FuseSettings, top_k: int = 5, geocode: bool = T
                 verdict=verdict(agreement),
             )
         )
+    share = min(picks[0][1], 1.0)
+    conf = share if must.any() else calibrate(share, masked_fraction)
+    scale = min(1.0, conf / share) if share > 0 else 1.0  # the other guesses shrink along
     g = SamePlaceGuess(
         float(points[best, 0]),
         float(points[best, 1]),
-        confidence=picks[0][1],
+        confidence=conf,
+        evidence_share=share,
         source="exif" if must.any() else "combined",
         photos=photos,
         alternatives=[
-            {"lat": float(points[i, 0]), "lon": float(points[i, 1]), "prob": c}
+            {"lat": float(points[i, 0]), "lon": float(points[i, 1]), "prob": c * scale}
             for i, c in sorted(picks[1:], key=lambda x: -x[1])
         ],
     )
