@@ -16,3 +16,9 @@ results/mask_fill/*
 results/clue_rerank/*
 !results/clue_rerank/summary.md
 !results/clue_rerank/NOTES.md
+
+# improvement loop: text only; the split lists dataset ids and is rebuilt from its seed
+results/loop/*
+!results/loop/LOG.md
+!results/loop/NOTES.md
+!results/loop/summary.md

@@ -1,0 +1,41 @@
+# Improvement loop: notes
+
+## How to run
+- `scripts/loop_score.py` (frozen after round 0): split, folds, scoring. `python scripts/loop_score.py compare NEW BEST`.
+- Predictions: `data/loop/preds/<name>.npz` with dev0, dev1 (out of fold, fold seeds 0 and 1), osv, im2gps (fitted on all DEV).
+- `scripts/loop_baseline.py` = BASELINE. `scripts/loop_failures.py NAME` = error buckets.
+- KEEP needs: 95% bootstrap over photos above 0 on DEV (seed 0), gain > 0 on seed 1, and no guard whose whole range is below 0.
+- Clock: `logs/loop/clock.sh` adds a line per minute to `logs/loop/minutes` while the PC is on. Restart it after a reboot. Limit 48 h = 2,880 lines.
+
+## Caches (data/loop, gitignored)
+- `base_{dev,osv,im2gps}.npz` (`loop_cache.py`): truth, router, street neighbours, GeoCLIP top 1000, StreetCLIP countries, G3 query, 1,000 nearest MP16 photos.
+- `feats_{set}/` (`loop_feats.py`): image features of SigLIP2-giant, SigLIP2-so400m and StreetCLIP, one file per batch.
+- LOCKED photos are in none of them. Their inputs are computed once at the end.
+
+## Failure study (BASELINE, DEV, 1,732 photos, 3,701 points)
+| bucket | photos | points lost per photo (all DEV) |
+|---|---|---|
+| wrong country | 29.2% | 959 |
+| right country, >200 km | 15.7% | 297 |
+| 25-200 km | 12.1% | 36 |
+| within 25 km | 43.0% | 7 |
+
+| where the truth was, for misses | photos | lost |
+|---|---|---|
+| in a top 10 (GeoCLIP or MP16), not picked | 357 | 384 |
+| only in a top 1000 | 522 | 720 |
+| no candidate within 25 km | 109 | 188 |
+
+- Some candidate is within 25 km for 94% of photos: selection is the problem, and mostly at country level.
+- 40 photos drawn from the 300 worst: about half are generic (sky, plants, animals, lawns). Nobody can place those; only a
+  better prior and hedging help. The rest show buildings, markets, mountains or costumes a stronger model may know.
+- Refining positions inside 25-200 km can win at most 36 points.
+
+## Ideas, ranked by expected gain
+1. **Expected-score decision over a pooled map**: mix GeoCLIP, StreetCLIP, all 1,000 MP16 neighbours and street neighbours into one probability map, weights learned on DEV, and choose the point with the highest expected GeoGuessr score (+50 to +100).
+2. **A region classifier trained on the 4.1M MP16 vectors** already on disk (G3 index + coordinates) (+30 to +100).
+3. **SigLIP2-giant zero-shot over countries and cities** (weights on disk) (+30 to +100).
+4. Flips and crops for the encoders (+10 to +40).
+5. Boosting or an MLP on many more candidates with richer features (+20 to +60).
+6. Router probability as a soft feature (+0 to +10).
+7. Position refinement to the supporting neighbours (+0 to +10).
