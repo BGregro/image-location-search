@@ -40,29 +40,31 @@ FEATURES = (
 )
 
 
-def candidate_features(auto_ll, auto_p, mp_ll, mp_p, nb_ll, nb_sims, country_logp) -> tuple[np.ndarray, np.ndarray]:
+def candidate_features(auto_ll, auto_p, mp_ll, mp_p, nb_ll, nb_sims, country_logp, extra_ll=None) -> tuple[np.ndarray, np.ndarray]:
     """(candidates (n, 2), features (n, len(FEATURES))) for one photo.
 
     auto_ll/auto_p: auto's top guesses and probabilities (normalised over them);
     mp_ll/mp_p: MP16 vote clusters and shares; nb_ll/nb_sims: the 50 MP16
     neighbours, best first; country_logp: (n,) log country probability of each
-    candidate (candidates are auto's guesses, then MP16's)."""
+    candidate (candidates are auto's guesses, then MP16's, then extra_ll, e.g. places
+    named in the photo: clue_rerank.py)."""
     auto_ll, mp_ll = np.asarray(auto_ll, float).reshape(-1, 2), np.asarray(mp_ll, float).reshape(-1, 2)
     auto_p, mp_p = np.asarray(auto_p, float), np.asarray(mp_p, float)
     nb_ll, nb_sims = np.asarray(nb_ll, float).reshape(-1, 2), np.asarray(nb_sims, float)
-    cands = np.concatenate([auto_ll, mp_ll])
-    na, nm = len(auto_ll), len(mp_ll)
+    extra = np.zeros((0, 2)) if extra_ll is None else np.asarray(extra_ll, float).reshape(-1, 2)
+    cands = np.concatenate([auto_ll, mp_ll, extra])
+    na, nm, nx = len(auto_ll), len(mp_ll), len(extra)
     d_auto, d_mp, d_nb = cross_km(cands, auto_ll), cross_km(cands, mp_ll), cross_km(cands, nb_ll)
-    is_mp = np.r_[np.zeros(na), np.ones(nm)]
+    is_mp = np.r_[np.zeros(na), np.ones(nm), np.zeros(nx)]
     near10 = (d_nb[:, :10] <= RADIUS_KM).mean(1)
     top1, top5 = float(nb_sims[0]), float(nb_sims[:5].mean())
     d_tops = float(cross_km(auto_ll[:1], mp_ll[:1])[0, 0]) if na and nm else 1e9
     a25, a200 = float(d_tops <= RADIUS_KM), float(d_tops <= 200)
     f = np.column_stack([
         np.log(np.where(d_auto <= RADIUS_KM, auto_p[None, :], 0).max(1, initial=0) + EPS),
-        np.r_[np.arange(1, na + 1), np.full(nm, 6)],
+        np.r_[np.arange(1, na + 1), np.full(nm + nx, 6)],
         np.where(d_mp <= RADIUS_KM, mp_p[None, :], 0).sum(1),
-        np.r_[np.full(na, 6), np.arange(1, nm + 1)],
+        np.r_[np.full(na, 6), np.arange(1, nm + 1), np.full(nx, 6)],
         is_mp,
         near10,
         (d_nb <= RADIUS_KM).mean(1),
