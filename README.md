@@ -104,6 +104,8 @@ On 200 test places with 5 photos each (OSV-5M, see [results/same_place/](results
 | 5, combined | **3,832** | **126 km** | **79.0%** |
 | 5, one of them from a different place | 3,831 | 125 km | 79.5% |
 
+**The confidence is calibrated.** `geolocate-place` and `geolocate-collection` print the estimated chance that the guess is within 25 km. It comes from how much of the evidence lies there and how much of the photos is masked. On 600 im2gps3k photos the old number said 55% where 33% (masked) and 37% (unmasked) were right; it now says 33% and 38%. Street photos are still somewhat overconfident (42% said, 31% right). The guesses themselves don't change. The plain `geolocate` command still prints its uncalibrated number. Details: [results/clue_rerank/summary.md](results/clue_rerank/summary.md).
+
 ## A collection of documents (PDFs)
 
 Point it at a folder of PDFs (or images). It pulls out every photo, groups photos of the same place across documents, reads the text around them for place names, and guesses a city for each group:
@@ -461,6 +463,10 @@ pip install scikit-learn                          # evaluation only; the shipped
 python scripts/eval_mp16_rerank.py --save-model   # results/mp16_rerank/summary.md, src/geolocate/mp16_rerank.npz
 ```
 
+##### Clues and place names in the reranker: tried, not shipped
+
+The local clue reader (Qwen3.5-2B) read 1,000 outdoor im2gps3k photos, and its country answer and the place names it found became extra features and candidates. That gained +16 GeoGuessr points (95% range −7 to +40, so possibly chance), and on Im2GPS it lost 43 (−102 to −5). Only 86 photos gave a place name, and only 17 of those had one near the true place. So `--method mp16` is unchanged. Details: [`results/clue_rerank/summary.md`](results/clue_rerank/summary.md).
+
 ##### Fast MP16 lookup (compact index)
 
 A full scan of the 38 GB index took ~1.5 minutes per call, and on a 14-photo test it filled the RAM (75 minutes in all). `scripts/build_mp16_compact.py` builds, once and in ~3 minutes, a compact copy: PCA to 512 dimensions, float16, 4.2 GB, kept in RAM. A search takes the top 1,000 rows from it in one pass for all photos, then rescores those rows exactly with the original vectors.
@@ -483,7 +489,7 @@ python scripts/check_mp16_compact.py              # compare with the full scan, 
 
 - Use Chipoint's photo gallery (14.5M Flickr photos) for everyday photos too, if its image model can be identified (likely DINOv3, which needs accepting Meta's licence).
 - Clue reading with a bigger vision-language model on a GPU (Qwen3.5-9B or larger), and reading street names or shop names to search maps for the exact street.
-- Calibrate the StreetCLIP confidence so it means something on everyday photos.
+- Calibrate the confidence of the plain `geolocate` command as well (`geolocate-place` and `geolocate-collection` are done).
 - A fast search index (e.g. FAISS) to cut the lookup from seconds to milliseconds.
 - Document collections: exact-property matching (satellite or aerial tiles of the guessed city, matched against roof and garden shapes), and learning the view-joining threshold from labelled collections. A higher-resolution label pass is not worth it: photos are already read at their native embedded size.
 
@@ -510,6 +516,8 @@ src/geolocate/
   photo_text.py read text inside photos: Tesseract OCR or the local Qwen3.5 VLM
   mp16.py      Flickr lookup with G3's MP16 index: memory-mapped search, G3 query encoder, MP16Locator
   mp16_rerank.py learned reranker for auto + MP16 (mp16_rerank.npz = weights)
+  calibration.py evidence share + masked fraction -> chance of being within 25 km
+  clue_rerank.py clue and place-name features for the reranker (evaluation only, did not win)
   geo.py       distances, GeoGuessr score, reverse geocoding, map links
   cli.py       the `geolocate` command
 scripts/
@@ -528,6 +536,8 @@ scripts/
   build_mp16_compact.py / check_mp16_compact.py           compact MP16 index (PCA-512 float16) and its check
   eval_place_mp16.py                                      geolocate-place with mp16 on photographer groups
   prepare_people_set.py / eval_mask_fill.py              mask im2gps3k photos with people; compare mask fills
+  cache_clue_text.py / eval_clue_rerank.py               read clues and text with the VLM; test them in the reranker
+  cache_masked_evidence.py / eval_confidence.py          how honest is the confidence on masked photos? fit the calibration
 tests/               unit tests (run with `pytest`)
 ```
 

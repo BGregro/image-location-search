@@ -10,5 +10,5 @@
 - **Two passes per photo instead of one.** On 30 photos the one-pass prompt did not hurt the country answer (63% vs
   60% right), but much of its text was invented (scene descriptions, one word repeated dozens of times): text "read"
   in 19 of 30 photos against 9. The place names depend on that text, so the slower second pass was used.
-- **Speed.** At 2 processes x 2 threads, about 140 s per photo per process: roughly 19 hours for 1,000 photos, not
-  "a few hours".
+- **Speed.** At 2 processes x 2 threads, 147 s per photo per process (median): about 20.5 hours for 1,000 photos, not
+  "a few hours". The Im2GPS text pass was interrupted once (the PC was shut down) and resumed.
