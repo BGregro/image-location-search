@@ -9,3 +9,4 @@ Known limits, noted before the first idea:
 | round | idea | DEV GeoGuessr | <=25 km | gain vs best (95%) | second seed | OSV-5M | Im2GPS | verdict | minutes |
 |---|---|---|---|---|---|---|---|---|---|
 | 0 | BASELINE (mp16 reranker retrained on DEV) | 3,701.4 | 43.0% | - | 3,698.8 | 3,951.3 | 4,045.0 | - | 40 |
+| 1 | pooled map of all sources + expected-score decision | 3,836.3 | 43.0% | +134.8 (+90 to +180) | +135.2 | +4.2 (-1 to +12) | +39.6 (-52 to +130) | KEPT | 20 |
