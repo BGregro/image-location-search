@@ -58,3 +58,12 @@
 1. Another independent encoder with city names (MetaCLIP 2 worldwide, if open and of reasonable size).
 2. Crops and mirror (StreetCLIP and CLIP see only the centre square; photos are 4:3 or 3:2).
 3. Density fields with the likelihood objective. 4. Larger classifier. 5. Router as a soft feature. 6. Position refinement.
+
+## Ranking after round 7
+- MetaCLIP 2 worldwide (facebook/metaclip-2-worldwide-huge-378, 7.4 GB, CC-BY-NC-4.0, about 7 s per photo on this CPU) alone beats every
+  earlier map: 45% within 25 km and the right country for 82% on the first 512 DEV photos. In the map: +208, and +265 on Im2GPS.
+1. MetaCLIP 2 on the two end squares of the photo (it sees only the centre square).
+2. Finer names for MetaCLIP 2: 15,013 smaller towns and 1,674 regions (`loop_places2.py`).
+3. The giant MetaCLIP 2 (14.5 GB, about 3x slower): try on a DEV sample first.
+4. Density fields. 5. Router as a soft feature. 6. Position refinement: now worth more, since more photos are near the truth.
+- CLIP and StreetCLIP crops: only view a is cached; paused, low priority now.

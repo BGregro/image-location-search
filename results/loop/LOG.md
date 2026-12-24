@@ -15,3 +15,4 @@ Known limits, noted before the first idea:
 | 4 | StreetCLIP zero-shot over 8,997 city names + region classifier, as sources and fields | 3,867.7 | 44.2% | +31.4 (-11 to +72) | +27.2 | -3.6 (-13 to +4) | +15.1 (-83 to +110) | dropped | 50 |
 | 5 | likelihood training of the map (mean of 5 fits) with the round 3-4 sources: classifier and StreetCLIP city names; 3 variants tried | 3,902.6 | 45.2% | +66.3 (+26 to +107) | +65.6 | -2.2 (-9 to +2) | +29.4 (-74 to +126) | KEPT | 85 |
 | 6 | SigLIP2-giant city and country names as source and fields; 2 variants tried | 3,968.0 | 45.5% | +65.5 (+25 to +107) | +66.8 | +8.5 (+0 to +23) | +53.6 (-45 to +151) | KEPT | 60 |
+| 7 | MetaCLIP 2 worldwide huge (378 px) city and country names as source and fields; 1 variant | 4,175.8 | 51.0% | +207.8 (+161 to +257) | +231.0 | -5.4 (-22 to +6) | +264.6 (+136 to +403) | KEPT | 225 |
