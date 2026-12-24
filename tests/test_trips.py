@@ -150,3 +150,11 @@ def test_group_dates_weights():
     p = {"id": "1", "sources": [{"doc": "a.pdf", "page": 5}], "text_clues": clue("June 2006"), "taken": "2005-04-11"}
     got = {span[0]: w for span, w in group_dates(m, [p], CollectionSettings())}
     assert got == {date(2005, 4, 11): 1.0, date(2006, 6, 1): 1.0, date(2005, 4, 12): 0.5, date(2005, 5, 1): 0.25}
+
+
+def test_airport_table_knows_renamed_airports():
+    pytest.importorskip("airportsdata")
+    from geolocate.trips import airport_table
+
+    t = airport_table()
+    assert t["PBI"][1] == pytest.approx(26.7, abs=0.1) and t["TEB"] == t["KTEB"]  # PBI is DJT in current tables

@@ -27,3 +27,9 @@ What it doesn't show: how often a real photo's place is in the real records, or 
 | stronger (x4-8, dated x30): true place listed, wrong date | 4,016 | 20 | 56.3% | 68.1% |
 | stronger (x4-8, dated x30): true place missing, no date | 3,792 | 103 | 43.7% | 57.4% |
 | stronger (x4-8, dated x30): true place missing, wrong date | 3,796 | 106 | 43.7% | 57.1% |
+
+## A first real flight list
+
+A public index of flights 1991-2019 (dates, airports, aircraft; no passenger data in the file) gave 2,425 private-aircraft legs, which became 2,748 stays at 223 places. Commercial bookings were left out: they belong to individual travellers, not to an aircraft. The list itself is not in this repository because its source states no licence.
+
+Effect on the 27 place groups of the first collection test, estimated from each group's stored top 3 guesses (not a full re-run): the records would change three or four guesses, all with under 20% confidence. There is no known answer for those groups, so this says nothing yet about accuracy. The garden group near the Sao Paulo house stays in Kenya, because Brazil is not among its top 3 guesses.

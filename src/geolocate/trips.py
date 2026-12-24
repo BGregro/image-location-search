@@ -178,10 +178,14 @@ class TripPrior:
 COLUMNS = {
     "date": ("date", "flight_date", "departure_date"),
     "from": ("from", "origin", "departure", "dep", "from_airport", "departure_airport", "origin_airport"),
-    "to": ("to", "destination", "arrival", "arr", "to_airport", "arrival_airport", "destination_airport"),
+    "to": ("to", "dest", "destination", "arrival", "arr", "to_airport", "arrival_airport", "destination_airport"),
     "route": ("route",),
     "aircraft": ("aircraft", "tail", "tail_number", "aircraft_tail", "registration"),
 }
+
+
+# Codes used in older records that the current airport table no longer has.
+OLD_CODES = {"PBI": ("West Palm Beach, Florida, US", 26.683, -80.096), "KPBI": ("West Palm Beach, Florida, US", 26.683, -80.096)}
 
 
 def airport_table() -> dict[str, tuple[str, float, float]]:
@@ -191,7 +195,7 @@ def airport_table() -> dict[str, tuple[str, float, float]]:
     except ImportError as e:
         raise ImportError('geolocate-trips needs airport coordinates: pip install -e ".[trips]"') from e
 
-    out = {}
+    out = dict(OLD_CODES)
     for key in ("LID", "IATA", "ICAO"):  # later wins: ICAO codes are unique worldwide
         for code, a in airportsdata.load(key).items():
             name = ", ".join(x for x in (a["city"] or a["name"], a["subd"], a["country"]) if x)
