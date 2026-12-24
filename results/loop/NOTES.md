@@ -51,3 +51,10 @@
 4. Density fields (round 2) again, now with the likelihood objective.
 5. Router as a soft feature. 6. Position refinement.
 - Run a map: `python scripts/loop_nll.py NAME SOURCES FIELDS BEST`; folds are saved in data/loop/runs/NAME.
+
+## Ranking after round 6
+- SigLIP2-giant alone is weaker than StreetCLIP (24.5% against 34% within 25 km) but adds +66: independent errors matter more than strength.
+  SigLIP2-so400m on top adds nothing (same family).
+1. Another independent encoder with city names (MetaCLIP 2 worldwide, if open and of reasonable size).
+2. Crops and mirror (StreetCLIP and CLIP see only the centre square; photos are 4:3 or 3:2).
+3. Density fields with the likelihood objective. 4. Larger classifier. 5. Router as a soft feature. 6. Position refinement.

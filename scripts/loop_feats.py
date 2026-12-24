@@ -21,13 +21,13 @@ def view(im, v):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--view", default="full"); ap.add_argument("--sets", nargs="+", default=["dev", "im2gps", "osv"])
-    ap.add_argument("--models", nargs="+", default=["gopt", "so400m", "streetclip"]); ap.add_argument("--batch", type=int, default=16)
-    a = ap.parse_args()
+    ap.add_argument("--models", nargs="+", default=["gopt", "so400m", "streetclip"]); ap.add_argument("--batch", type=int, default=16); ap.add_argument("--threads", type=int, default=4)
+    a = ap.parse_args(); torch.set_num_threads(a.threads)
     from transformers import AutoImageProcessor, CLIPModel, CLIPProcessor, SiglipVisionModel
     M = {}
     for m in a.models:
-        if m == "streetclip":
-            c = CLIPModel.from_pretrained("geolocal/StreetCLIP").eval(); pr = CLIPProcessor.from_pretrained("geolocal/StreetCLIP")
+        if m in ("streetclip", "clipl"):  # clipl = the encoder of the MP16 vectors
+            r = {"streetclip": "geolocal/StreetCLIP", "clipl": "openai/clip-vit-large-patch14"}[m]; c = CLIPModel.from_pretrained(r).eval(); pr = CLIPProcessor.from_pretrained(r)
             def f(ims, c=c, pr=pr):
                 o = c.get_image_features(pixel_values=pr(images=ims, return_tensors="pt")["pixel_values"])
                 return o if isinstance(o, torch.Tensor) else o.pooler_output
@@ -40,6 +40,11 @@ def main():
         ids = list(np.load(S.ROOT / f"data/loop/base_{s}.npz")["ids"])
         for m, f in M.items():
             out = S.ROOT / f"data/loop/feats_{s}/{m}_{a.view}"; out.mkdir(parents=True, exist_ok=True); t0, n = time.time(), 0
+            if s == "osv":  # only batches with a photo the router calls everyday matter; the rest stay zero
+                z = np.load(S.ROOT / "data/loop/base_osv.npz"); need = set(np.flatnonzero(z["street_p"] < float(z["threshold"])) // a.batch * a.batch)
+                w = {"clipl": 768, "streetclip": 768, "so400m": 1152, "gopt": 1536}[m]
+                for lo in range(0, len(ids), a.batch):
+                    if lo not in need and not (out / f"{lo:05d}.npy").exists(): np.save(out / f"{lo:05d}.npy", np.zeros((len(ids[lo:lo + a.batch]), w), np.float32))
             for lo in range(0, len(ids), a.batch):
                 p = out / f"{lo:05d}.npy"
                 if p.exists(): continue
