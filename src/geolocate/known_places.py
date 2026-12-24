@@ -60,7 +60,8 @@ class KnownSettings:
     ratio: float = 0.8  # Lowe's ratio test
     shortlist: int = 10  # references per photo that get the detail check
     min_inliers: int = 20  # matched details that fit one camera movement -> "recognised"
-    look_alike: float = 0.5  # MegaLoc similarity for "looks alike" (the collection's grouping threshold)
+    min_similarity: float = 0.2  # and the photos must look somewhat alike overall: one shared painting isn't a room
+    look_alike: float = 0.3  # MegaLoc similarity for "looks alike" (wrong places scored up to 0.16, results/known_places)
     max_masked: float = 0.6  # references with more than this masked say nothing about the place
 
 
@@ -368,7 +369,7 @@ def match_photo(vec: np.ndarray, details, lib: Library, s: KnownSettings = Known
     for i in order:
         n = matching_details(d, lib.details[i], s)
         hit = {"place": lib.refs[i]["place"], "reference": lib.refs[i]["id"], "similarity": round(float(sims[i]), 3),
-               "matching_details": n, "recognised": n >= s.min_inliers}
+               "matching_details": n, "recognised": n >= s.min_inliers and bool(sims[i] >= s.min_similarity)}
         old = best.get(hit["place"])
         if old is None or (n, hit["similarity"]) > (old["matching_details"], old["similarity"]):
             best[hit["place"]] = hit

@@ -165,6 +165,24 @@ A URL that fails (network error, broken file) is recorded and retried on the nex
 
 The default stays at city level (0.1 degree, about 10 km). With `--detail neighbourhood` (or `geolocate-area out/` on an existing collection output), a group also gets an **area** about 2 km across, but only when the evidence supports it: the city guess is "high", at least two *different* views each point on their own to the same spot within about 2 km, and that spot holds at least 30% of the evidence. The area's centre is rounded to 0.01 degree (about 1 km) and it is shown as an area, never as a point or an address ([neighbourhood.py](src/geolocate/neighbourhood.py)). Treat it as a lead to check: on the benchmarks the models are within 1 km for only 0-16% of photos, and views of the same place share the same model's mistakes. Exact-property or address pinpointing is deliberately not part of the tool.
 
+## Known places: recognise rooms and views from reference photos
+
+Guessing works from outdoor clues, so it is weak indoors. But a room that also appears in a published photo can be recognised. `geolocate-known` compares the photos of a finished collection with a library of public reference photos:
+
+```bash
+geolocate-known build -o known-library/           # once; resumes if interrupted
+geolocate-known match out/ --library known-library/   # out/ = a geolocate-collection or geolocate-bulk output
+```
+
+It adds a "Known places" section to `out/report.md` and a `known_place` field to `groups.json`. The usual city guesses don't change.
+
+- **Two checks.** MegaLoc similarity picks the 10 most similar references. Then small details (SIFT keypoints) must line up as if one camera had moved. Only photos that pass the second check are **recognised**. Passing only the first is **looks alike**: compare those by eye.
+- **What's in it.** [known_places.json](src/geolocate/known_places.json) lists Jeffrey Epstein's own publicly documented properties and where public photos of them are, almost all from Wikimedia Commons (FBI, Palm Beach police and US Virgin Islands government photos). Only add publicly documented properties, not homes of other private people. For another project, pass your own file with `--sources`.
+- **No reference photo is kept.** Each one is downloaded into memory, people are masked, and only vectors, keypoint descriptors, the source link, author and licence are saved. Papers, framed photos and personal items are left out by title.
+- **Limits.** No match doesn't mean the photo is from somewhere else: most rooms have no reference photo. Furniture and art can move between houses, so a match on one object is weaker than a match on the room.
+
+**Measured** ([details](results/known_places/summary.md)): 100 photos against a sample of 433 references, with no photo in both sets. 23 were recognised and 9 more only looked alike. None was matched to a wrong place, and none of 107 photos from other documents was matched. It works for the townhouse (20 of 40) and Palm Beach (11 of 20), but hardly for the island (1 of 40), where the test photos came from another photographer and the sample covered about a sixth of the references. The full library (about 3,000 photos) hasn't been tested yet.
+
 ## Phone demo
 
 A web page where you upload a photo and see the guesses on a map. See [demo/README.md](demo/README.md) to run it on your computer and open it from your phone.
