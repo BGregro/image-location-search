@@ -8,8 +8,8 @@ from loop_map import dist_matrix
 
 torch.set_num_threads(4)
 
-def load(name):
-    p, z = np.load(S.ROOT / f"data/loop/pts_{name}.npz"), np.load(S.ROOT / f"data/loop/base_{name}.npz")
+def load(name, tag="pts"):
+    p, z = np.load(S.ROOT / f"data/loop/{tag}_{name}.npz"), np.load(S.ROOT / f"data/loop/base_{name}.npz")
     v = torch.tensor(dist_matrix(p["ll"]))
     cp = np.take_along_axis(np.c_[z["country_p"], np.zeros(len(v))], np.where(p["cc"] < 0, z["country_p"].shape[1], p["cc"]), 1)
     t = torch.tensor(dist_matrix(z["truth"].astype(np.float32)[:, None]))

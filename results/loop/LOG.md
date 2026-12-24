@@ -10,3 +10,7 @@ Known limits, noted before the first idea:
 |---|---|---|---|---|---|---|---|---|---|
 | 0 | BASELINE (mp16 reranker retrained on DEV) | 3,701.4 | 43.0% | - | 3,698.8 | 3,951.3 | 4,045.0 | - | 40 |
 | 1 | pooled map of all sources + expected-score decision | 3,836.3 | 43.0% | +134.8 (+90 to +180) | +135.2 | +4.2 (-1 to +12) | +39.6 (-52 to +130) | KEPT | 20 |
+| 2 | every source scores every candidate point (density fields) | 3,859.4 | 44.5% | +23.2 (-14 to +60) | +5.1 | +0.9 (+0 to +3) | +5.0 (-40 to +56) | dropped | 45 |
+| 3 | region classifier trained on 2.8M MP16 vectors, as fields (also tried as a source and with averaged fits: +19 to +43) | 3,870.9 | 44.4% | +34.7 (-1 to +70) | +19.8 | -2.9 (-9 to +1) | +23.5 (-51 to +97) | dropped | 65 |
+| 4 | StreetCLIP zero-shot over 8,997 city names + region classifier, as sources and fields | 3,867.7 | 44.2% | +31.4 (-11 to +72) | +27.2 | -3.6 (-13 to +4) | +15.1 (-83 to +110) | dropped | 50 |
+| 5 | likelihood training of the map (mean of 5 fits) with the round 3-4 sources: classifier and StreetCLIP city names; 3 variants tried | 3,902.6 | 45.2% | +66.3 (+26 to +107) | +65.6 | -2.2 (-9 to +2) | +29.4 (-74 to +126) | KEPT | 85 |

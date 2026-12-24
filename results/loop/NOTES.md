@@ -39,3 +39,15 @@
 5. Boosting or an MLP on many more candidates with richer features (+20 to +60).
 6. Router probability as a soft feature (+0 to +10).
 7. Position refinement to the supporting neighbours (+0 to +10).
+
+## Ranking after round 5
+- Rounds 2-4 added sources but trained on the softened game score, which is noisy: gains of +20 to +35, all inside the chance range.
+  Training on the likelihood of the true place (`loop_nll.py`) turned the same sources into +66. Keep this objective.
+- A small MLP on top overfits (+46 to +53 against +66). Linear log-pooling is enough for 1,732 photos.
+- Country right on DEV: StreetCLIP country prompts 55%, StreetCLIP city names 68%, region classifier 67.5%.
+1. SigLIP2 giant and so400m city names (new encoders, independent errors).
+2. A classifier on other image vectors, or trained longer or larger.
+3. Flips and crops.
+4. Density fields (round 2) again, now with the likelihood objective.
+5. Router as a soft feature. 6. Position refinement.
+- Run a map: `python scripts/loop_nll.py NAME SOURCES FIELDS BEST`; folds are saved in data/loop/runs/NAME.
