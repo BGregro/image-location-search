@@ -1,0 +1,98 @@
+{
+ "photos only": {
+  "geoguessr": 3896.0379746835442,
+  "km25": 0.46835443037974683,
+  "km200": 0.6160337552742616,
+  "median_km": 46.725109203006255
+ },
+ "default (x2-3, dated x8) | true place listed, no date": {
+  "geoguessr": 3958.026722925457,
+  "km25": 0.5274261603375527,
+  "km200": 0.6483825597749648,
+  "median_km": 21.336749609170237
+ },
+ "default (x2-3, dated x8) | true place listed, right date": {
+  "geoguessr": 4267.651195499297,
+  "km25": 0.6357243319268636,
+  "km200": 0.7819971870604782,
+  "median_km": 16.720137934000054
+ },
+ "default (x2-3, dated x8) | true place listed, wrong date": {
+  "geoguessr": 3960.450070323488,
+  "km25": 0.5274261603375527,
+  "km200": 0.6441631504922644,
+  "median_km": 22.24133039026853
+ },
+ "default (x2-3, dated x8) | true place missing, no date": {
+  "geoguessr": 3863.2686357243324,
+  "km25": 0.45569620253164556,
+  "km200": 0.5991561181434598,
+  "median_km": 78.09466794168505
+ },
+ "default (x2-3, dated x8) | true place missing, wrong date": {
+  "geoguessr": 3861.361462728551,
+  "km25": 0.45569620253164556,
+  "km200": 0.60056258790436,
+  "median_km": 75.7609664973342
+ },
+ "weaker (x1.5-2, dated x4) | true place listed, no date": {
+  "geoguessr": 3914.1068917018288,
+  "km25": 0.49929676511954996,
+  "km200": 0.6286919831223629,
+  "median_km": 26.3990434529607
+ },
+ "weaker (x1.5-2, dated x4) | true place listed, right date": {
+  "geoguessr": 4078.0112517580874,
+  "km25": 0.5738396624472574,
+  "km200": 0.7018284106891701,
+  "median_km": 19.59677886189831
+ },
+ "weaker (x1.5-2, dated x4) | true place listed, wrong date": {
+  "geoguessr": 3935.786216596343,
+  "km25": 0.49789029535864976,
+  "km200": 0.6385372714486639,
+  "median_km": 26.08750859991414
+ },
+ "weaker (x1.5-2, dated x4) | true place missing, no date": {
+  "geoguessr": 3889.6582278481014,
+  "km25": 0.459915611814346,
+  "km200": 0.6075949367088608,
+  "median_km": 72.79539747364943
+ },
+ "weaker (x1.5-2, dated x4) | true place missing, wrong date": {
+  "geoguessr": 3870.386779184247,
+  "km25": 0.4571026722925457,
+  "km200": 0.6047819971870605,
+  "median_km": 74.93564294204869
+ },
+ "stronger (x4-8, dated x30) | true place listed, no date": {
+  "geoguessr": 4080.7538677918424,
+  "km25": 0.5668073136427566,
+  "km200": 0.6962025316455697,
+  "median_km": 19.88642833990561
+ },
+ "stronger (x4-8, dated x30) | true place listed, right date": {
+  "geoguessr": 4500.502109704641,
+  "km25": 0.70042194092827,
+  "km200": 0.859353023909986,
+  "median_km": 14.936080426602684
+ },
+ "stronger (x4-8, dated x30) | true place listed, wrong date": {
+  "geoguessr": 4016.136427566807,
+  "km25": 0.5625879043600562,
+  "km200": 0.680731364275668,
+  "median_km": 20.49405420179055
+ },
+ "stronger (x4-8, dated x30) | true place missing, no date": {
+  "geoguessr": 3792.4458509142055,
+  "km25": 0.4374120956399437,
+  "km200": 0.5738396624472575,
+  "median_km": 102.94641947707917
+ },
+ "stronger (x4-8, dated x30) | true place missing, wrong date": {
+  "geoguessr": 3795.665260196906,
+  "km25": 0.4374120956399437,
+  "km200": 0.5710267229254571,
+  "median_km": 105.61369706177341
+ }
+}

@@ -344,11 +344,15 @@ def save_state(out: Path, state: dict) -> None:
 def run_bulk(urls, out, work_dir=None, method: str = "auto", settings: BulkSettings = BulkSettings(),
              collection: CollectionSettings = CollectionSettings(), headers: dict | None = None,
              ocr: str = "auto", photo_text: str = "none", detail: str = "city", masker=None,
-             group_at_end: bool = True, log=print) -> dict:
+             group_at_end: bool = True, log=print, trips=None) -> dict:
     """Download, mask and embed batch by batch, then group everything. Returns the state dict.
 
     A URL that fails (network, broken file) is recorded and retried on the next run;
     its originals are deleted all the same. Ctrl+C stops the run after cleanup."""
+    if trips:
+        from .trips import load_visits
+
+        load_visits(trips)  # a bad file should fail now, not after the downloads
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     state = load_state(out)
@@ -403,7 +407,7 @@ def run_bulk(urls, out, work_dir=None, method: str = "auto", settings: BulkSetti
 
     names = _done_docs(out)
     if group_at_end and names:
-        run([Path(n) for n in names], out, method, collection, ocr="off", photo_text="none", log=log)
+        run([Path(n) for n in names], out, method, collection, ocr="off", photo_text="none", log=log, trips=trips)
         if detail == "neighbourhood" and method != "none":
             from .neighbourhood import add_areas
 
@@ -482,13 +486,14 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--ocr", default="auto", choices=["auto", "on", "off"])
     ap.add_argument("--photo-text", default="none", choices=["none", "tesseract", "vlm"])
     ap.add_argument("--max-doc-mb", type=int, default=BulkSettings.max_doc_mb)
+    ap.add_argument("--trips", nargs="+", metavar="CSV", help="known trips and places, as in geolocate-collection")
     args = ap.parse_args(argv)
     headers = dict(h.split(":", 1) for h in args.header)
     headers = {k.strip(): v.strip() for k, v in headers.items()}
     s = BulkSettings(batch_size=args.batch_size, max_doc_mb=args.max_doc_mb)
     try:
         run_bulk(read_urls(args.urls), args.out, args.work_dir, args.method, s, headers=headers,
-                 ocr=args.ocr, photo_text=args.photo_text, detail=args.detail)
+                 ocr=args.ocr, photo_text=args.photo_text, detail=args.detail, trips=args.trips)
     except (UnsafeWorkDir, CleanupFailed) as e:
         raise SystemExit(f"Stopped: {e}")
     except KeyboardInterrupt:

@@ -138,29 +138,34 @@ def support(ev: Evidence, d_km: np.ndarray, s: FuseSettings) -> np.ndarray:
     return k @ ev.weight
 
 
-def fuse(evidence: list[Evidence], s: FuseSettings = DEFAULT_SETTINGS, top_k: int = 5, must=None):
+def fuse(evidence: list[Evidence], s: FuseSettings = DEFAULT_SETTINGS, top_k: int = 5, must=None, prior=None):
     """Combine photos. Returns (points, scores, supports, picks).
 
     points: (M, 2) all candidate points; scores: (M,) combined log-score;
     supports: (photos, M); picks: [(point index, confidence)], best first, each
     at least radius_km from the earlier ones.
     must: optional boolean mask (M,) of points allowed as the best guess (EXIF).
+    prior: optional function (M, 2) points -> (M,) log odds factors from outside the
+    photos (trips.py). It decides between candidates; the returned confidences still
+    count the photos' evidence only.
     """
     points = np.concatenate([e.latlon for e in evidence])
     sup = np.stack([support(e, cross_km(points, e.latlon), s) for e in evidence])
     score = np.log(s.floor + sup).sum(0)
-    return points, score, sup, pick(points, score, s.radius_km, top_k, must)
+    return points, score, sup, pick(points, score, s.radius_km, top_k, must, prior=prior)
 
 
-def pick(points, score, radius_km, top_k, must=None, shortlist: int = 1000):
+def pick(points, score, radius_km, top_k, must=None, shortlist: int = 1000, prior=None):
     """Greedy distinct guesses: the best-scoring point, then the best one at least
     radius_km away, and so on. Confidence = share of exp(score) mass within radius_km.
 
     Only the `shortlist` best-scoring points (plus any `must` points) are
     considered, which keeps the distance matrix small with many photos.
+    With a prior, the order comes from score + prior, the confidence from score alone.
     """
+    order = score if prior is None else score + prior(points)
     mass = np.exp(score - score.max())
-    keep = np.argsort(-score, kind="stable")[:shortlist]
+    keep = np.argsort(-order, kind="stable")[:shortlist]
     if must is not None:
         keep = np.union1d(keep, np.flatnonzero(must))
     near = cross_km(points[keep], points[keep]) < radius_km
@@ -169,7 +174,7 @@ def pick(points, score, radius_km, top_k, must=None, shortlist: int = 1000):
     allowed = alive if must is None else np.asarray(must, bool)[keep]
     out = []
     while (alive & allowed).any() and len(out) < top_k:
-        i = int(np.argmax(np.where(alive & allowed, score[keep], -np.inf)))
+        i = int(np.argmax(np.where(alive & allowed, order[keep], -np.inf)))
         out.append((int(keep[i]), float(near[i] @ (m * alive) / mass.sum())))
         alive &= ~near[i]
         allowed = alive  # alternatives may be anywhere
@@ -317,13 +322,13 @@ def masked_share(image) -> float:
 
 
 def describe(paths, evidence, s: FuseSettings, top_k: int = 5, geocode: bool = True,
-             masked_fraction: float = 0.0) -> SamePlaceGuess:
+             masked_fraction: float = 0.0, prior=None) -> SamePlaceGuess:
     """Fuse and turn the result into a SamePlaceGuess with per-photo agreement.
 
     masked_fraction: mean part of the photos hidden by person masks. It lowers the
     confidence (calibration.py) and never moves the guess."""
     must = np.concatenate([np.full(len(e.weight), e.method == "exif") for e in evidence])
-    points, _, sup, picks = fuse(evidence, s, top_k, must if must.any() else None)
+    points, _, sup, picks = fuse(evidence, s, top_k, must if must.any() else None, prior)
     best = picks[0][0]
     photos = []
     for p, e, row in zip(paths, evidence, sup):
