@@ -40,7 +40,7 @@ def smooth(points_v, src_v, logw, km, top=400):
     """log(1e-4 + sum_j w_j exp(-d(point, j) / km)) over each photo's `top` heaviest sources."""
     o = []
     for i in range(0, len(points_v), 32):
-        w, j = torch.topk(torch.tensor(np.exp(logw[i:i+32])), min(top, logw.shape[1]), 1)
+        w, j = torch.topk(torch.tensor(np.exp(logw[i:i+32]), dtype=torch.float32), min(top, logw.shape[1]), 1)
         d = 12742 * torch.asin(torch.cdist(points_v[i:i+32], src_v[j], compute_mode="donot_use_mm_for_euclid_dist").clamp(max=2) / 2)
         o.append(torch.log(torch.einsum("nij,nj->ni", torch.exp(-d / km), w) + 1e-4))
     return torch.cat(o).numpy()
