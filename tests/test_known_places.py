@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from geolocate.known_places import PLACES_FILE, KnownSettings, Library, commons_files, group_verdict
+from geolocate.known_places import PLACES_FILE, KnownSettings, Library, commons_files, group_verdict, thumbnail_url
 
 QUIET = lambda *a, **k: None
 
@@ -96,7 +96,7 @@ def test_library_round_trip(tmp_path):
 
 def test_commons_files_follows_pages_and_skips_videos_and_excluded():
     def page(title, mime="image/jpeg"):
-        return {"title": "File:" + title, "imageinfo": [{"mime": mime, "url": "u", "thumburl": "t", "descriptionurl": "p",
+        return {"title": "File:" + title, "imageinfo": [{"mime": mime, "url": "u", "width": 1152, "descriptionurl": "p",
                 "extmetadata": {"LicenseShortName": {"value": "CC BY 2.0"}, "Artist": {"value": "<a href='x'>Ann</a>"}}}]}
 
     replies = [{"query": {"pages": {"1": page("b.jpg"), "2": page("v.webm", "video/webm")}}, "continue": {"gcmcontinue": "x"}},
@@ -111,6 +111,36 @@ def test_commons_files_follows_pages_and_skips_videos_and_excluded():
     assert [f["title"] for f in files] == ["a.jpg", "b.jpg"]
     assert files[0]["author"] == "Ann" and files[0]["licence"] == "CC BY 2.0"
     assert "gcmcontinue=x" in urls[1]
+
+
+def test_thumbnail_is_a_standard_width_below_the_original():
+    u = "https://upload.wikimedia.org/wikipedia/commons/0/05/A_b.jpg"
+    t = "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/A_b.jpg/"
+    assert thumbnail_url(u + "?utm=1", 1152) == t + "960px-A_b.jpg"
+    assert thumbnail_url(u, 769) == t + "500px-A_b.jpg"
+    assert thumbnail_url(u, 200) == u
+
+
+def test_interrupted_build_goes_on_where_it_stopped(tmp_path):
+    pytest.importorskip("cv2")
+    from geolocate.known_places import build
+
+    for n in (1, 2):
+        scene(n).save(tmp_path / f"room{n}.png")
+    src = [{"place": "a", "url": (tmp_path / f"room{n}.png").as_uri()} for n in (1, 2)]
+
+    class Counting(NoPeople):
+        calls = 0
+
+        def mask(self, image):
+            Counting.calls += 1
+            return super().mask(image)
+
+    for sources in (src[:1], src, src):
+        build({"places": {"a": {}}, "sources": sources}, tmp_path / "lib", tmp_path / "work", Counting(),
+              ColourEmbedder(), pause=0, log=QUIET)
+    lib = Library.load(tmp_path / "lib")
+    assert len(lib.refs) == len(lib.vecs) == len(lib.details) == 2 and Counting.calls == 2
 
 
 def test_build_keeps_no_images_and_match_recognises_the_room(tmp_path):

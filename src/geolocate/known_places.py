@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
 import time
 import urllib.error
@@ -48,7 +49,7 @@ from .masking import GREY
 
 PLACES_FILE = Path(__file__).with_name("known_places.json")
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
-COMMONS_WIDTH = 1280  # Wikimedia asks tools to fetch thumbnails in a standard width, not originals
+COMMONS_WIDTHS = (960, 500, 330)  # Wikimedia asks tools for thumbnails in standard widths, not originals
 IMAGE_MIMES = {"image/jpeg", "image/png", "image/webp"}
 
 
@@ -127,19 +128,23 @@ def matching_details(a, b, s: KnownSettings = KnownSettings()) -> int:
 
 
 class Library:
-    def __init__(self, places: dict, refs: list[dict], vecs: np.ndarray, details: list[tuple]):
+    def __init__(self, places: dict, refs: list[dict], vecs: np.ndarray, details: list[tuple], done=()):
         self.places, self.refs, self.vecs, self.details = places, refs, vecs, details
+        self.done = list(done)  # files already handled, so an interrupted build can go on
 
     def save(self, path) -> None:
         path = Path(path)
         path.mkdir(parents=True, exist_ok=True)
         counts = np.array([len(p) for p, _ in self.details], np.int64)
+        # both files are replaced only once fully written, so an interruption can't spoil the library
         np.savez_compressed(
-            path / "library.npz", vecs=self.vecs.astype(np.float16), counts=counts,
+            path / "library.new.npz", vecs=self.vecs.astype(np.float16), counts=counts,
             points=np.concatenate([p for p, _ in self.details]) if self.details else np.zeros((0, 2), np.float32),
             descriptors=np.concatenate([d for _, d in self.details]) if self.details else np.zeros((0, 128), np.uint8))
-        (path / "references.json").write_text(
-            json.dumps({"places": self.places, "references": self.refs}, indent=1, ensure_ascii=False), encoding="utf-8")
+        (path / "references.new.json").write_text(json.dumps(
+            {"places": self.places, "references": self.refs, "done": self.done}, indent=1, ensure_ascii=False), encoding="utf-8")
+        os.replace(path / "library.new.npz", path / "library.npz")
+        os.replace(path / "references.new.json", path / "references.json")
 
     @classmethod
     def load(cls, path) -> "Library":
@@ -147,9 +152,12 @@ class Library:
         j = json.loads((path / "references.json").read_text(encoding="utf-8"))
         z = np.load(path / "library.npz")
         cuts = np.cumsum(z["counts"])[:-1]
-        details = list(zip(np.split(z["points"], cuts), np.split(z["descriptors"], cuts))) if len(z["counts"]) else []
-        vecs = z["vecs"].astype(np.float32)
-        return cls(j["places"], j["references"], vecs, details)
+        n = min(len(j["references"]), len(z["counts"]))  # the same, unless stopped between the two files
+        details = list(zip(np.split(z["points"], cuts), np.split(z["descriptors"], cuts)))[:n]
+        refs = j["references"][:n]
+        lost = {r["title"] for r in j["references"][n:]}
+        return cls(j["places"], refs, z["vecs"][:n].astype(np.float32), details,
+                   [d for d in j.get("done", []) if d.split("/", 1)[1] not in lost])
 
 
 # --- Reference photos --------------------------------------------------------------------
@@ -180,10 +188,20 @@ def _plain(html: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", html or "")).strip()
 
 
+def thumbnail_url(url: str, width: int) -> str:
+    """The largest standard-width thumbnail of a Commons original (the original itself if it is tiny)."""
+    url = url.split("?")[0]
+    head, sep, path = url.partition("//upload.wikimedia.org/wikipedia/commons/")
+    w = next((w for w in COMMONS_WIDTHS if w < width), None)
+    if not sep or w is None:
+        return url
+    return f"{head}//thumb.wikimedia.org/wikipedia/commons/thumb/{path}/{w}px-{path.rsplit('/', 1)[-1]}"
+
+
 def commons_files(source: dict, get=_get_json) -> list[dict]:
     """Photos of a Wikimedia Commons category (or listed files), with author and licence."""
     base = {"action": "query", "format": "json", "prop": "imageinfo", "iiprop": "url|mime|size|extmetadata",
-            "iiurlwidth": COMMONS_WIDTH, "iiextmetadatafilter": "LicenseShortName|Artist"}
+            "iiextmetadatafilter": "LicenseShortName|Artist"}
     if "commons_category" in source:
         base |= {"generator": "categorymembers", "gcmtype": "file", "gcmlimit": 50,
                  "gcmtitle": "Category:" + source["commons_category"]}
@@ -205,7 +223,7 @@ def commons_files(source: dict, get=_get_json) -> list[dict]:
                         or (drop and drop.search(title)):
                     continue
                 meta = info.get("extmetadata", {})
-                out.append({"title": title, "url": info.get("thumburl") or info["url"], "page": info["descriptionurl"],
+                out.append({"title": title, "url": thumbnail_url(info["url"], info["width"]), "page": info["descriptionurl"],
                             "licence": _plain(meta.get("LicenseShortName", {}).get("value")) or "see source page",
                             "author": _plain(meta.get("Artist", {}).get("value"))[:200] or "see source page"})
             cont = r.get("continue", {})
@@ -268,7 +286,18 @@ def build(config: dict, out, work_dir=None, masker=None, embedder=None, s: Known
         from .megaloc import MegaLocEmbedder
 
         embedder = MegaLocEmbedder()
-    refs, vecs, details, seen, failed = [], [], [], {}, 0
+    refs, vecs, details, done, failed = [], [], [], [], 0
+    if (Path(out) / "references.json").exists():
+        old = Library.load(out)
+        refs, vecs, details, done = old.refs, list(old.vecs), old.details, old.done
+        log(f"Continuing the library in {out}: {len(refs)} photos so far")
+    seen = {r["fingerprint"]: r["place"] for r in refs}
+
+    def save():
+        lib = Library(config["places"], refs, np.stack(vecs), details, done)
+        lib.save(out)
+        return lib
+
     c = CollectionSettings()
     work = WorkDir(work_dir, log)
     try:
@@ -279,21 +308,25 @@ def build(config: dict, out, work_dir=None, masker=None, embedder=None, s: Known
                     items = source_items(source, get)
                     log(f"{source['place']}: {len(items)} file(s) from "
                         f"{source.get('commons_category') or source.get('url') or 'Wikimedia Commons'}")
-                    for item in items:
+                    for k, item in enumerate(items, 1):
+                        key = f"{source['place']}/{item['title']}"
+                        if key in done:
+                            continue
                         try:
                             for doc in _fetch_all(item, work, headers, log):
                                 for page_no, im in doc_images(doc, item.get("pages"), c.min_side):
                                     if min(im.size) < c.min_side or np.asarray(im.convert("L"), np.float32).std() < c.min_std:
                                         continue
                                     fp = fingerprint(im)
-                                    if seen.setdefault(fp, source["place"]) != source["place"]:
-                                        raise ValueError(f"{item['title']} is listed for two places")
-                                    if any(r["fingerprint"] == fp for r in refs):
+                                    if fp in seen:
+                                        if seen[fp] != source["place"]:
+                                            log(f"    skipped {item['title']}: already listed for {seen[fp]}")
                                         continue
                                     r = masker.mask(im)
                                     if r.masked_fraction > s.max_masked:
                                         log(f"    skipped {item['title']}: mostly people")
                                         continue
+                                    seen[fp] = source["place"]
                                     refs.append({"id": f"ref_{len(refs) + 1:04d}", "place": source["place"],
                                                  "title": item["title"], "pdf_page": page_no, "page": item["page"],
                                                  "author": item["author"], "licence": item["licence"],
@@ -301,10 +334,14 @@ def build(config: dict, out, work_dir=None, masker=None, embedder=None, s: Known
                                     vecs.append(np.asarray(embedder.embed([r.image]), np.float32)[0])
                                     details.append(local_details(r.image, s))
                                 doc.close()
+                            done.append(key)
                         except (OSError, urllib.error.URLError) as e:  # one dead link shouldn't lose the rest
                             failed += 1
                             log(f"    failed: {item['title']}: {type(e).__name__}: {e}")
                         work.empty()
+                        if k % 25 == 0 and refs:
+                            save()
+                            log(f"    {k} of {len(items)}")
                         time.sleep(pause)  # be polite to the host
                 work.verify_empty()
     finally:
@@ -312,11 +349,10 @@ def build(config: dict, out, work_dir=None, masker=None, embedder=None, s: Known
         log(f"Temp folder removed: {'yes, verified' if work.verified_gone else 'NO, check ' + str(work.path)}")
     if not refs:
         raise ValueError("no reference photos could be read")
-    lib = Library(config["places"], refs, np.stack(vecs), details)
-    lib.save(out)
+    lib = save()
     for pid in config["places"]:
         log(f"  {pid}: {sum(r['place'] == pid for r in refs)} reference photos")
-    log(f"Library: {len(refs)} photos described, {failed} failed. No images kept.")
+    log(f"Library: {len(refs)} photos described, {failed} failed{" (run again to retry them)" if failed else ""}. No images kept.")
     return lib
 
 
