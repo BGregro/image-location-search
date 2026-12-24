@@ -11,7 +11,7 @@ import loop_score as S
 import loop_idea1 as I
 
 D = S.ROOT / "data/loop"
-TEXT_SCALE = {"gopt": 120.0, "so400m": 120.0, "streetclip": 100.0, "meta": 120.0}
+TEXT_SCALE = {"gopt": 120.0, "so400m": 120.0, "streetclip": 100.0, "meta": 120.0, "giant": 120.0}
 
 @lru_cache(None)
 def feats(name, m, view="full"):
@@ -27,8 +27,8 @@ def text(m):
 def lsm(x): x = x - x.max(1, keepdims=True); return x - np.log(np.exp(x).sum(1, keepdims=True))
 
 # Variants of a model: "metafine" adds the names of places2.npz; "metav" averages the full photo and the two end squares; "metafinev" both.
-def base_of(m): return m.replace("fine", "").removesuffix("v") if m.startswith("meta") else m
-def views_of(m): return ("full", "a", "b") if m.startswith("meta") and m.endswith("v") else ("full",)
+def base_of(m): return m.replace("fine", "").removesuffix("v") if m.startswith(("meta", "giant")) else m
+def views_of(m): return ("full", "a", "b") if m.startswith(("meta", "giant")) and m.endswith("v") else ("full",)
 
 @lru_cache(None)
 def place_table(m):
