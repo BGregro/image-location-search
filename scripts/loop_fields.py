@@ -11,7 +11,7 @@ import loop_score as S
 import loop_idea1 as I
 
 D = S.ROOT / "data/loop"
-TEXT_SCALE = {"gopt": 120.0, "so400m": 120.0, "streetclip": 100.0, "meta": 120.0}
+TEXT_SCALE = {"gopt": 120.0, "so400m": 120.0, "streetclip": 100.0, "meta": 120.0, "giant": 120.0}
 
 @lru_cache(None)
 def feats(name, m, view="full"):
@@ -26,12 +26,27 @@ def text(m):
 
 def lsm(x): x = x - x.max(1, keepdims=True); return x - np.log(np.exp(x).sum(1, keepdims=True))
 
+# Variants of a model: "metafine" adds the names of places2.npz; "metav" averages the full photo and the two end squares; "metafinev" both.
+def base_of(m): return m.replace("fine", "").removesuffix("v") if m.startswith(("meta", "giant")) else m
+def views_of(m): return ("full", "a", "b") if m.startswith(("meta", "giant")) and m.endswith("v") else ("full",)
+
 @lru_cache(None)
-def country_lp(name, m): return lsm(TEXT_SCALE[m] * feats(name, m) @ text(m)[1].T)
+def place_table(m):
+    """(lat/lon, MP16 photo counts, text features) of the names model m is matched against."""
+    z = np.load(D / "places.npz"); ll, n, t = z["ll"], z["n"], text(base_of(m))[0]
+    if "fine" in m:
+        y = np.load(D / "places2.npz"); x = np.concatenate([np.load(f) for f in sorted((D / "text2_meta").glob("[0-9]*[0-9].npy"))]); assert len(x) == len(y["n"])
+        ll, n, t = np.concatenate([ll, y["ll"]]), np.concatenate([n, np.where(y["region"], np.minimum(y["n"], 1000), y["n"])]), np.concatenate([t, x])
+    return ll.astype(np.float32), n, t
+
+def view_logits(name, m, t): return TEXT_SCALE[base_of(m)] * np.mean([feats(name, base_of(m), v) for v in views_of(m)], 0) @ t.T
+
+@lru_cache(None)
+def country_lp(name, m): return lsm(view_logits(name, m, text(base_of(m))[1]))
 
 @lru_cache(None)
 def place_lp(name, m, prior=0.3):
-    n = np.load(D / "places.npz")["n"]; return lsm(TEXT_SCALE[m] * feats(name, m) @ text(m)[0].T + prior * np.log(n))
+    _, n, t = place_table(m); return lsm(view_logits(name, m, t) + prior * np.log(n))
 
 @lru_cache(None)
 def cell_lp(name): return np.load(D / f"cellp_{name}.npz")["lp"]
@@ -55,7 +70,7 @@ def mass(lp, src_cc, nc):
 def source_cc(kind):
     import reverse_geocoder as rg
     codes = {c: i for i, c in enumerate(np.load(D / "base_dev.npz")["codes"])}
-    ll = np.load(D / "cells.npz")["rep"][:, 0] if kind == "cell" else np.load(D / "places.npz")["ll"]
+    ll = np.load(D / "cells.npz")["rep"][:, 0] if kind == "cell" else place_table(kind)[0]
     return np.array([codes.get(h["cc"], len(codes)) for h in rg.search([tuple(map(float, x)) for x in ll], mode=1, verbose=False)])
 
 def make(name, f, pts="pts"):
@@ -63,6 +78,6 @@ def make(name, f, pts="pts"):
     if f == "cell_cc": return by_country(mass(cell_lp(name), source_cc("cell"), nc + 1)[:, :nc], p["cc"])
     if k[0] == "cell": return smooth(v, torch.tensor(np.load(D / "cells.npz")["cen"]), cell_lp(name), float(k[1]))
     if k[0] == "zc": return by_country(country_lp(name, k[1]), p["cc"])
-    if k[0] == "zpcc": return by_country(mass(place_lp(name, k[1]), source_cc("place"), nc + 1)[:, :nc], p["cc"])
-    if k[0] == "zp": return smooth(v, torch.tensor(I.dist_matrix(np.load(D / "places.npz")["ll"].astype(np.float32))), place_lp(name, k[1]), float(k[2]))
+    if k[0] == "zpcc": return by_country(mass(place_lp(name, k[1]), source_cc(k[1]), nc + 1)[:, :nc], p["cc"])
+    if k[0] == "zp": return smooth(v, torch.tensor(I.dist_matrix(place_table(k[1])[0])), place_lp(name, k[1]), float(k[2]))
     raise KeyError(f)

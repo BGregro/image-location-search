@@ -67,3 +67,15 @@
 3. The giant MetaCLIP 2 (14.5 GB, about 3x slower): try on a DEV sample first.
 4. Density fields. 5. Router as a soft feature. 6. Position refinement: now worth more, since more photos are near the truth.
 - CLIP and StreetCLIP crops: only view a is cached; paused, low priority now.
+
+## Notes after round 9
+- Crops, not scored as a round: averaging one end square into MetaCLIP 2 moves it from 4,044 to 4,048 points alone, likelihood unchanged. Stopped to save 3 hours.
+- Router: only 15 DEV photos go to the street method, so changing it cannot show on DEV.
+- 8-bit weights: 20% faster, features shift (cosine 0.96 to 0.98). Not used.
+- Next: giant MetaCLIP 2 (14.5 GB, `loop_feats.py --models giant`, `loop_text.py embed giant`).
+
+## Ranking after round 10
+- The giant MetaCLIP 2 added +78 on top of the huge one (12.6 s per photo). The map now leans on its city names; most older sources got weights near zero.
+- What is left: wrong country 18.0% of photos (499 points lost per photo), right country but over 200 km 11.4% (190), 25-200 km 17.5% (50).
+1. Landmark names (Wikidata: sights, mountains, buildings with coordinates) for MetaCLIP 2, as source and fields: city names miss nature and sights.
+2. Native-language and more prompts for city names. 3. Another independent encoder. 4. Boosting instead of the linear pooling. 5. Position refinement.

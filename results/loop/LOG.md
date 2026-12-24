@@ -16,3 +16,6 @@ Known limits, noted before the first idea:
 | 5 | likelihood training of the map (mean of 5 fits) with the round 3-4 sources: classifier and StreetCLIP city names; 3 variants tried | 3,902.6 | 45.2% | +66.3 (+26 to +107) | +65.6 | -2.2 (-9 to +2) | +29.4 (-74 to +126) | KEPT | 85 |
 | 6 | SigLIP2-giant city and country names as source and fields; 2 variants tried | 3,968.0 | 45.5% | +65.5 (+25 to +107) | +66.8 | +8.5 (+0 to +23) | +53.6 (-45 to +151) | KEPT | 60 |
 | 7 | MetaCLIP 2 worldwide huge (378 px) city and country names as source and fields; 1 variant | 4,175.8 | 51.0% | +207.8 (+161 to +257) | +231.0 | -5.4 (-22 to +6) | +264.6 (+136 to +403) | KEPT | 225 |
+| 8 | finer names for MetaCLIP 2: 15,013 towns and 1,674 regions; 1 variant | 4,177.8 | 51.4% | +1.9 (-16 to +20) | -0.3 | -1.3 (-5 to +1) | -6.6 (-44 to +26) | dropped | 45 |
+| 9 | density fields (round 2) with likelihood training; 1 variant | 4,188.8 | 51.2% | +12.9 (-8 to +34) | +6.0 | +0.1 (-0 to +0) | -2.6 (-21 to +15) | dropped | 40 |
+| 10 | MetaCLIP 2 worldwide giant (378 px) city and country names, on top of the huge one; 1 variant (features took over 7 hours, past the 4-hour round limit) | 4,253.8 | 53.1% | +78.0 (+42 to +114) | +62.9 | +2.9 (-5 to +14) | +3.8 (-53 to +61) | KEPT | 445 |

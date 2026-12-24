@@ -11,6 +11,8 @@ import torch.nn.functional as F
 from PIL import Image, ImageOps
 import loop_score as S
 
+META = {"meta": "facebook/metaclip-2-worldwide-huge-378", "giant": "facebook/metaclip-2-worldwide-giant-378"}
+
 def view(im, v):
     im = im.convert("RGB")
     if v == "full": return im
@@ -31,10 +33,9 @@ def main():
             def f(ims, c=c, pr=pr):
                 o = c.get_image_features(pixel_values=pr(images=ims, return_tensors="pt")["pixel_values"])
                 return o if isinstance(o, torch.Tensor) else o.pooler_output
-        elif m == "meta":
-            from transformers import AutoModel; r = "facebook/metaclip-2-worldwide-huge-378"; c = AutoModel.from_pretrained(r, dtype=torch.float32).eval(); pr = AutoImageProcessor.from_pretrained(r)
-            def f(ims, c=c, pr=pr):
-                o = c.get_image_features(pixel_values=pr(images=ims, return_tensors="pt")["pixel_values"]); return o if isinstance(o, torch.Tensor) else o.pooler_output
+        elif m in META:  # vision half only, to save memory
+            from transformers import MetaClip2VisionModelWithProjection; c = MetaClip2VisionModelWithProjection.from_pretrained(META[m], dtype=torch.float32).eval(); pr = AutoImageProcessor.from_pretrained(META[m])
+            def f(ims, c=c, pr=pr): return c(pixel_values=pr(images=ims, return_tensors="pt")["pixel_values"]).image_embeds
         else:
             repo = {"gopt": "google/siglip2-giant-opt-patch16-256", "so400m": "google/siglip2-so400m-patch16-256"}[m]
             c = SiglipVisionModel.from_pretrained(repo).eval(); pr = AutoImageProcessor.from_pretrained(repo)
@@ -46,7 +47,7 @@ def main():
             out = S.ROOT / f"data/loop/feats_{s}/{m}_{a.view}"; out.mkdir(parents=True, exist_ok=True); t0, n = time.time(), 0
             if s == "osv":  # only batches with a photo the router calls everyday matter; the rest stay zero
                 z = np.load(S.ROOT / "data/loop/base_osv.npz"); need = set(np.flatnonzero(z["street_p"] < float(z["threshold"])) // a.batch * a.batch)
-                w = {"clipl": 768, "streetclip": 768, "so400m": 1152, "gopt": 1536, "meta": 1024}[m]
+                w = {"clipl": 768, "streetclip": 768, "so400m": 1152, "gopt": 1536, "meta": 1024, "giant": 1280}[m]
                 for lo in range(0, len(ids), a.batch):
                     if lo not in need and not (out / f"{lo:05d}.npy").exists(): np.save(out / f"{lo:05d}.npy", np.zeros((len(ids[lo:lo + a.batch]), w), np.float32))
             for lo in range(0, len(ids), a.batch):

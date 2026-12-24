@@ -21,7 +21,7 @@ def extra_points(name, s):
         ll = C["rep"][top][:, :, :2].reshape(len(lp), -1, 2); sh = np.log(C["share"][top][:, :, :2] + 1e-6)
         return ll, (np.take_along_axis(lp, top, 1)[:, :, None] + sh).reshape(len(lp), -1)
     lp = F.place_lp(name, s[3:]); top = np.argsort(-lp, 1)[:, :40]
-    return np.load(D / "places.npz")["ll"][top], np.take_along_axis(lp, top, 1)
+    return F.place_table(s[3:])[0][top], np.take_along_axis(lp, top, 1)
 
 def build(name, sources):
     """data/loop/pts+<sources>_<set>.npz: idea 1's points followed by those of the extra sources."""
