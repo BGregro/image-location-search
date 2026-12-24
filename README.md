@@ -148,6 +148,7 @@ geolocate-collection docs/ -o out/ --trips visits.csv          # several files a
 
 - **Places and dates only.** `geolocate-trips` reads the date, airports and aircraft. Passenger columns are never read or stored, so it doesn't build anyone's travel history. Airport codes are looked up offline. You can also write `visits.csv` by hand (`place,lat,lon,start,end,source`; no dates = a known place).
 - **A nudge.** A place in the records gets 2-3x the odds, or up to 8x when the photo's date falls in a stay there. Dates come from the photo's metadata, text inside the photo, its page (half weight) and nearby pages (quarter weight). A place that isn't in the records loses nothing, and a place the photo doesn't suggest is never proposed.
+- **Season check for photos without a date.** The tool reads the season in the outdoor photos (how warm it looks, snow or not) and compares it with *all* documented stays at each candidate place, on average. Stays that fit raise the place's bonus, stays that don't shrink it. A place visited all year round gets nothing extra, because some stay would always fit. Turn it off with `--no-season`. See [season.py](src/geolocate/season.py).
 - **Honest confidence.** The confidence counts the photos and text only. The report names the supporting record and says when it changed the guess ("Was ...").
 
 Test: real Im2GPS photos (237, GeoCLIP only) with *simulated* lists of 100 visited places. This checks the mechanism, not the accuracy on a real collection. Details: [results/trips/README.md](results/trips/README.md).
@@ -159,6 +160,8 @@ Test: real Im2GPS photos (237, GeoCLIP only) with *simulated* lists of 100 visit
 | true place listed, right date | 17 | 63.6% |
 | true place listed, wrong date | 22 | 52.7% |
 | true place missing from the list | 78 | 45.6% |
+
+The season check, on 585 dated street photos (dates hidden, simulated lists): the real date beats a random date at the same place 62% of the time, and 73% where seasons are strong (50% = guessing). With trips it adds +54 GeoGuessr points when the true place has a single stay, and nothing measurable when it has three or more. It costs nothing measurable when the list is wrong. Details: [results/season/README.md](results/season/README.md).
 
 ## Huge document releases: bulk mode (no originals kept)
 
@@ -538,6 +541,7 @@ src/geolocate/
   mask_fill.py what the models see for a masked photo (--fill; default grey, see results/mask_fill)
   doc_clues.py place names, countries, dates (and an address count) from document text
   trips.py     known trips and places as a gentle nudge (`--trips`, `geolocate-trips`)
+  season.py    season in a photo vs the dates of the known stays (season.npz, climate.npz)
   photo_text.py read text inside photos: Tesseract OCR or the local Qwen3.5 VLM
   mp16.py      Flickr lookup with G3's MP16 index: memory-mapped search, G3 query encoder, MP16Locator
   mp16_rerank.py learned reranker for auto + MP16 (mp16_rerank.npz = weights)
@@ -563,6 +567,7 @@ scripts/
   prepare_people_set.py / eval_mask_fill.py              mask im2gps3k photos with people; compare mask fills
   cache_clue_text.py / eval_clue_rerank.py               read clues and text with the VLM; test them in the reranker
   cache_masked_evidence.py / eval_confidence.py          how honest is the confidence on masked photos? fit the calibration
+  prepare_season_set.py / train_season.py / eval_season.py  the season check: data, training, test
   eval_trips.py                                          known trips: help and harm, with simulated records
 tests/               unit tests (run with `pytest`)
 ```

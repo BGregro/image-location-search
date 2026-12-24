@@ -14,6 +14,10 @@ Rules, on purpose:
 - **A nudge, never a verdict.** A trip multiplies the odds of the candidates near
   it by a bounded factor (`TripSettings`). It adds no candidates of its own, and
   a place missing from the records is never penalised: records are incomplete.
+- **Season check.** Without a photo date, the season the photos show (season.py) is
+  compared with all documented stays at each place, on average. Stays that fit raise the
+  place's bonus and stays that don't shrink it, but never below no bonus at all: the photo
+  may come from a visit nobody recorded.
 - **No borrowed confidence.** The confidence shown for the chosen place counts the
   photo and text evidence only (see collection.locate_group).
 
@@ -36,6 +40,7 @@ from pathlib import Path
 import numpy as np
 
 from .same_place import cross_km
+from .season import SeasonReading
 
 FIELDS = ["place", "lat", "lon", "start", "end", "source"]
 COORD_DECIMALS = 1  # city level, as everywhere in the collection tools
@@ -119,6 +124,11 @@ def load_visits(paths) -> list[Visit]:
     return out
 
 
+def stay_days(stays) -> list[date]:
+    """The middle day of every stay that has dates."""
+    return [v.start + (v.end - v.start) / 2 for v in stays if v.start]
+
+
 class TripPrior:
     """Log odds factor of any point on Earth, given the visits and a photo group's dates."""
 
@@ -150,26 +160,41 @@ class TripPrior:
                         out[i] = w
         return out
 
-    def factors(self, dates=()) -> np.ndarray:
-        """Odds factor per place (never below 1, never above `dated`)."""
-        hit = self.matches(dates)
-        return self.base * (1 - hit) + np.maximum(self.s.dated, self.base) * hit
+    def season_fit(self, season: SeasonReading | None) -> np.ndarray:
+        """Per place: how well its stays, on average, fit the season in the photos (1 = no news)."""
+        if season is None:
+            return np.ones(len(self.stays))
+        return np.array([season.fit(lat, lon, days) if (days := stay_days(stays)) else 1.0
+                         for (lat, lon), stays in zip(self.latlon, self.stays)])
 
-    def __call__(self, points: np.ndarray, dates=()) -> np.ndarray:
+    def factors(self, dates=(), season: SeasonReading | None = None) -> np.ndarray:
+        """Odds factor per place, at least 1. The season scales the bonus of a place whose
+        stays have no date match; a matching date already says when."""
+        hit = self.matches(dates)
+        plain = 1 + (self.base - 1) * self.season_fit(season)
+        return plain * (1 - hit) + np.maximum(self.s.dated, plain) * hit
+
+    def __call__(self, points: np.ndarray, dates=(), season: SeasonReading | None = None) -> np.ndarray:
         """Log odds factor for each (lat, lon) row."""
         near = np.exp(-((cross_km(points, self.latlon) / self.s.radius_km) ** 2))
-        return np.log1p((near * (self.factors(dates) - 1)).max(1))
+        return np.log1p((near * (self.factors(dates, season) - 1)).max(1))
 
-    def explain(self, lat: float, lon: float, dates=()) -> dict | None:
+    def explain(self, lat: float, lon: float, dates=(), season: SeasonReading | None = None) -> dict | None:
         """The record that supports a point, for the report; None if there is none nearby."""
         pt = np.array([[lat, lon]])
-        gain = np.exp(-((cross_km(pt, self.latlon)[0] / self.s.radius_km) ** 2)) * (self.factors(dates) - 1)
+        gain = np.exp(-((cross_km(pt, self.latlon)[0] / self.s.radius_km) ** 2)) * (self.factors(dates, season) - 1)
         i = int(np.argmax(gain))
         if gain[i] < 0.1:
             return None
         dated = [v for v in self.stays[i] if v.start]
-        return {"place": self.stays[i][0].place, "stays": len(dated), "date_match": bool(self.matches(dates)[i] > 0),
-                "odds_factor": round(float(1 + gain[i]), 2)}
+        out = {"place": self.stays[i][0].place, "stays": len(dated), "date_match": bool(self.matches(dates)[i] > 0),
+               "odds_factor": round(float(1 + gain[i]), 2)}
+        if season is not None and dated:
+            la, lo = self.latlon[i]
+            fits = [season.fit(la, lo, stay_days([v])) for v in dated]
+            out["season"] = {"looks": season.text, "fit": round(season.fit(la, lo, stay_days(dated)), 2),
+                             "stays_fitting": sum(f > 1 for f in fits)}
+        return out
 
 
 # --- From a flight list to visits ----------------------------------------------------

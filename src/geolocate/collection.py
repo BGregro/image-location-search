@@ -323,6 +323,29 @@ def group_dates(m, members, s: CollectionSettings) -> list:
     return sorted(best.items())
 
 
+def photo_features(m, out: Path, encoder=None) -> dict[str, np.ndarray]:
+    """CLIP features of the masked photos for season.py, cached in out/cache/clip.npz."""
+    from PIL import Image
+
+    cache = out / "cache" / "clip.npz"
+    have = {}
+    if cache.exists():
+        z = np.load(cache)
+        have = dict(zip(z["ids"].tolist(), z["x"].astype(np.float32)))
+    todo = [p for p in m["photos"] if p["id"] not in have]
+    if todo:
+        if encoder is None:
+            from .season import ClipFeatures
+
+            encoder = ClipFeatures()
+        for i in range(0, len(todo), 16):
+            part = todo[i : i + 16]
+            have |= zip([p["id"] for p in part], encoder([Image.open(out / p["file"]).convert("RGB") for p in part]))
+        cache.parent.mkdir(exist_ok=True)
+        np.savez(cache, ids=np.array(list(have)), x=np.stack(list(have.values())).astype(np.float16))
+    return have
+
+
 # --- 5. Geolocation ------------------------------------------------------------------
 
 
@@ -395,10 +418,10 @@ TEXT = "(document text)"
 
 
 def locate_group(scenes, evidence: dict[str, Evidence], clues: TextClues, fuse: FuseSettings, trips=None,
-                 dates=()):
+                 dates=(), season=None):
     """scenes: list of member lists (photos of one view). Returns the group's location dict.
 
-    trips (trips.TripPrior) and the group's dates only choose between the places the photos
+    trips (trips.TripPrior), the group's dates and season (season.SeasonReading) only choose between the places the photos
     and text already suggest. The confidence and label count the photos and text alone, so a
     guess that was moved by a trip record shows the lower support it really has."""
     names = [",".join(p["id"] for p in sc) for sc in scenes]
@@ -408,7 +431,7 @@ def locate_group(scenes, evidence: dict[str, Evidence], clues: TextClues, fuse: 
         evs.append(t)
     masked = float(np.mean([p.get("masked_fraction", 0.0) for sc in scenes for p in sc]))
     g = describe(names, evs, fuse, top_k=3, geocode=True, masked_fraction=masked,
-                 prior=None if trips is None else lambda pts: trips(pts, dates))
+                 prior=None if trips is None else lambda pts: trips(pts, dates, season))
     views = [ph for ph in g.photos if ph.image != TEXT]
     fit_share = sum(ph.verdict == "fits" for ph in views) / max(len(views), 1)
     text_fit = next((ph.verdict for ph in g.photos if ph.image == TEXT), None)
@@ -420,7 +443,7 @@ def locate_group(scenes, evidence: dict[str, Evidence], clues: TextClues, fuse: 
 
         plain = describe(names, evs, fuse, top_k=1, geocode=True, masked_fraction=masked)
         moved = float(cross_km([[plain.lat, plain.lon]], [[g.lat, g.lon]])[0, 0]) > fuse.radius_km
-        extra["trips"] = {"support": trips.explain(g.lat, g.lon, dates), "moved": moved,
+        extra["trips"] = {"support": trips.explain(g.lat, g.lon, dates, season), "moved": moved,
                           "without": str(plain.place) if plain.place else None}
     return {
         "lat": r(g.lat), "lon": r(g.lon), "place": str(g.place) if g.place else None,
@@ -572,6 +595,8 @@ def trip_text(loc: dict | None) -> str:
     if e is None:
         return "no record nearby"
     kind = "date matches" if e["date_match"] else f"{e['stays']} stays" if e["stays"] else "known place"
+    if (s := e.get("season")) and not e["date_match"]:
+        kind += f", {s['stays_fitting']} fit the season: {s['looks']}"
     return f"{e['place']} ({kind})" + (f". Was {t['without']}" if t["moved"] else "")
 
 
@@ -617,8 +642,9 @@ def write_report(m, groups, out: Path, method: str):
 
 def run(inputs, out, method: str = "auto", settings: CollectionSettings = CollectionSettings(),
         ocr: str = "auto", photo_text: str = "none", sheets: bool = True, log=print,
-        fill: str | None = None, trips=None) -> list[dict]:
-    """trips: CSV files of known trips and places (trips.py), or None."""
+        fill: str | None = None, trips=None, season: bool = True) -> list[dict]:
+    """trips: CSV files of known trips and places (trips.py), or None. season: with trips, also
+    compare the season in the outdoor photos with the dates of the stays (season.py)."""
     from .mask_fill import DEFAULT_FILL
     from .masking import PersonMasker
 
@@ -664,6 +690,11 @@ def run(inputs, out, method: str = "auto", settings: CollectionSettings = Collec
     if evidence:
         idx_groups = merge_scenes(idx_groups, photos, evidence, settings)
     log(f"   {n_scenes} visual scenes -> {len(idx_groups)} places")
+    reader = features = None
+    if prior and season and evidence:
+        from .season import SeasonReader
+
+        reader, features = SeasonReader(), photo_features(m, out)
     log("5-6. Locating groups and writing the report...")
     groups = []
     (out / "contact_sheets").mkdir(exist_ok=True)
@@ -680,7 +711,8 @@ def run(inputs, out, method: str = "auto", settings: CollectionSettings = Collec
                 by_scene.setdefault(scene_of[i], []).append(photos[i])
             g["views"] = len(by_scene)
             g["location"] = locate_group(list(by_scene.values()), evidence, clues, FuseSettings(), prior,
-                                          group_dates(m, members, settings) if prior else ())
+                                          group_dates(m, members, settings) if prior else (),
+                                          reader.read([features[p["id"]] for p in members]) if reader else None)
         groups.append(g)
         if sheets:
             loc = g.get("location")
@@ -721,9 +753,12 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--trips", nargs="+", metavar="CSV",
                     help="known trips and places (place,lat,lon,start,end,source; see geolocate-trips): a gentle nudge "
                          "between the places the photos already suggest")
+    ap.add_argument("--no-season", action="store_true", help="with --trips: don't compare the season in the photos "
+                    "with the dates of the trips")
     args = ap.parse_args(argv)
     s = CollectionSettings(group_threshold=args.group_threshold)
-    run(args.inputs, args.out, args.method, s, args.ocr, args.photo_text, fill=args.fill, trips=args.trips)
+    run(args.inputs, args.out, args.method, s, args.ocr, args.photo_text, fill=args.fill, trips=args.trips,
+        season=not args.no_season)
 
 
 if __name__ == "__main__":
