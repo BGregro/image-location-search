@@ -23,11 +23,13 @@ def places(minimum=60):
     pos = np.array([np.median(ll[keep[k]], 0) for k in K]); np.savez(D / "places.npz", names=np.array(names), ll=pos, n=np.array([len(keep[k]) for k in K]), cc=np.array([k[3].upper() for k in K]))
     print(len(K), names[:3], names[-3:])
 def embed(m, bs=32):
-    torch.set_num_threads(4); from transformers import AutoTokenizer, CLIPModel, AutoProcessor, SiglipModel
+    torch.set_num_threads(3); from transformers import AutoTokenizer, CLIPModel, AutoProcessor, SiglipModel
     from geolocate.country import country_label
     P = np.load(D / "places.npz"); codes = np.load(D / "base_dev.npz")["codes"]
     texts = [t.format(x) for x in P["names"] for t in CITY] + [t.format(country_label(c)) for c in codes for t in CITY + ["{}.", "a landscape in {}.", "a street in {}."]]
-    if m == "streetclip": net = CLIPModel.from_pretrained("geolocal/StreetCLIP").eval(); tok = AutoTokenizer.from_pretrained("geolocal/StreetCLIP"); kw = dict(padding=True, truncation=True, max_length=77)
+    if m == "meta":
+        from transformers import AutoModel; r = "facebook/metaclip-2-worldwide-huge-378"; net = AutoModel.from_pretrained(r, dtype=torch.float32).eval(); tok = AutoTokenizer.from_pretrained(r); kw = dict(padding=True, truncation=True, max_length=77)
+    elif m == "streetclip": net = CLIPModel.from_pretrained("geolocal/StreetCLIP").eval(); tok = AutoTokenizer.from_pretrained("geolocal/StreetCLIP"); kw = dict(padding=True, truncation=True, max_length=77)
     else:
         r = {"gopt": "google/siglip2-giant-opt-patch16-256", "so400m": "google/siglip2-so400m-patch16-256"}[m]; net = SiglipModel.from_pretrained(r).eval(); tok = AutoProcessor.from_pretrained(r).tokenizer
         kw = dict(padding="max_length", truncation=True, max_length=64); texts = [t.lower() for t in texts]
@@ -41,6 +43,6 @@ def embed(m, bs=32):
                 f = net.get_text_features(input_ids=tok(texts[b:b+bs], return_tensors="pt", **kw)["input_ids"]) if m != "streetclip" else net.get_text_features(**tok(texts[b:b+bs], return_tensors="pt", **kw))
                 f = f if isinstance(f, torch.Tensor) else f.pooler_output; o.append(F.normalize(f, dim=-1).numpy())
         np.save(p.with_suffix(".tmp.npy"), np.concatenate(o)); p.with_suffix(".tmp.npy").replace(p); print(m, lo, len(texts), round(time.time() - t0), flush=True)
-    if m != "streetclip": np.save(D / f"scale_{m}.npy", np.array([net.logit_scale.exp().item(), net.logit_bias.item()]))
+    if m != "streetclip": np.save(D / f"scale_{m}.npy", np.array([net.logit_scale.exp().item(), net.logit_bias.item() if hasattr(net, "logit_bias") else 0.0]))
     else: np.save(D / f"scale_{m}.npy", np.array([net.logit_scale.exp().item(), 0]))
 places() if sys.argv[1] == "places" else embed(sys.argv[2])
