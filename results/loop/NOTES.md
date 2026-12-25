@@ -109,3 +109,8 @@ SELECT ?i (SAMPLE(?c) AS ?coord) (SAMPLE(?s) AS ?links) (SAMPLE(?n) AS ?name) (S
 - Left: wrong country 14.8% of photos (396 points per photo), right country over 200 km 11.1% (172), 25-200 km 18.2% (53).
 1. Sights again, now from both strong models (the text takes 1.6 hours, no new image features). 2. Native-language names and more prompts.
 3. Pooling: weights that depend on the photo, boosting. 4. Perception Encoder L as one more voice. 5. Position refinement.
+
+## Ranking after round 13
+- Sights from both strong models: +25 (lower bound +4, so close to chance), +15 on the second seed, +59 on Im2GPS. The same list with one model was dropped in round 11.
+1. Pooling: let confidence decide the weights per photo (minutes, no new features). 2. One more independent encoder (DFN5B ViT-H 378 px, 4 GB), sample first.
+3. Perception Encoder L. 4. Native-language names. 5. Position refinement.

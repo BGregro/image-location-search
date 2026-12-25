@@ -27,7 +27,7 @@ def text(m):
 def lsm(x): x = x - x.max(1, keepdims=True); return x - np.log(np.exp(x).sum(1, keepdims=True))
 
 # Variants of a model: "metafine" adds the names of places2.npz; "sight" = named sights only, "joint" = cities and sights; "metav" averages the full photo and the two end squares; "metafinev" both.
-def base_of(m): return m.replace("fine", "").replace("sight", "").replace("joint", "").removesuffix("v") if m.startswith(("meta", "giant")) else m
+def base_of(m): return m.replace("fine", "").replace("sight", "").replace("joint", "").removesuffix("v") if m.startswith(("meta", "giant", "pe")) else m
 def views_of(m): return ("full", "a", "b") if m.startswith(("meta", "giant")) and m.endswith("v") else ("full",)
 
 @lru_cache(None)

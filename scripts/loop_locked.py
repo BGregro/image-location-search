@@ -18,6 +18,8 @@ F = lambda *ms: ["cell_50", "cell_200", "cell_700", "cell_cc"] + [x for m in ms 
 Z = lambda *ms: (["cell"] + [f"zp_{m}" for m in ms], F(*ms))
 STEPS = {"idea5": Z("streetclip"), "idea6": Z("streetclip", "gopt"), "idea7": Z("streetclip", "gopt", "meta"), "idea10": Z("streetclip", "gopt", "meta", "giant"),
          "idea12": Z("streetclip", "gopt", "meta", "giant", "peg")}
+SG = [f"zp_{m}_{h}" if h else f"zpcc_{m}" for m in ("giantsight", "pegsight") for h in (10, 50, 200, 700, 0)] + ["zp_giant_10", "zp_peg_10"]
+STEPS["idea13"] = (STEPS["idea12"][0] + ["zp_giantsight", "zp_pegsight"], STEPS["idea12"][1] + SG)
 
 def picks(run, name):
     """Guesses of a saved run (or idea 1, whose fit is repeated: same seed, same numbers) before the street rule."""
