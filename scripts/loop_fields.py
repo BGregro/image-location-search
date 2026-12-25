@@ -11,7 +11,7 @@ import loop_score as S
 import loop_idea1 as I
 
 D = S.ROOT / "data/loop"
-TEXT_SCALE = {"gopt": 120.0, "so400m": 120.0, "streetclip": 100.0, "meta": 120.0, "giant": 120.0}
+TEXT_SCALE = {"gopt": 120.0, "so400m": 120.0, "streetclip": 100.0, "meta": 120.0, "giant": 120.0, "pel": 120.0, "peg": 120.0}
 
 @lru_cache(None)
 def feats(name, m, view="full"):

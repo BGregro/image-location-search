@@ -97,3 +97,9 @@ SELECT ?i (SAMPLE(?c) AS ?coord) (SAMPLE(?s) AS ?links) (SAMPLE(?n) AS ?name) (S
  MINUS { ?i wdt:P31/wdt:P279* wd:Q486972 } MINUS { ?i wdt:P31/wdt:P279* wd:Q56061 }
 } GROUP BY ?i
 ```
+
+## Round 12 (running)
+- Perception Encoder (Meta, Apache 2.0, `loop_oc.py`; needs open_clip and timm in C:/Users/bodag/.cache/loop_pkgs). City names alone: the L model (2.7 GB, 2 s per photo)
+  44% within 25 km on 512 DEV photos, like MetaCLIP 2 huge; the G model (9.7 GB, 17 s per photo) 49.2% and 4,330 points on 256 photos, better than MetaCLIP 2 giant (47.3%, 4,195).
+- Images: `loop_oc.py images peg im2gps|osv|dev` (resumable), then `loop_nll.py idea12` with zp_peg and its five fields against idea10.
+- `loop_locked.py check` reproduces every kept idea's Im2GPS picks from the saved models; LOCKED itself is untouched.

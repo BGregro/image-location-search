@@ -46,4 +46,4 @@ def embed(m, bs=32):
     if m in ("meta", "giant"): return  # its learned scale is 100
     if m != "streetclip": np.save(D / f"scale_{m}.npy", np.array([net.logit_scale.exp().item(), net.logit_bias.item() if hasattr(net, "logit_bias") else 0.0]))
     else: np.save(D / f"scale_{m}.npy", np.array([net.logit_scale.exp().item(), 0]))
-places() if sys.argv[1] == "places" else embed(sys.argv[2])
+if __name__ == "__main__": places() if sys.argv[1] == "places" else embed(sys.argv[2])
