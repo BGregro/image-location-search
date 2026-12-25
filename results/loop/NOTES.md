@@ -131,3 +131,8 @@ SELECT ?i (SAMPLE(?c) AS ?coord) (SAMPLE(?s) AS ?links) (SAMPLE(?n) AS ?name) (S
 ## Notes after round 17
 - Local-language names: alone 49.0% against 48.7% within 25 km, nothing in the map (+1, +11 on the second seed).
 - Next (round 18): the undistorted centre square as a second view for Perception Encoder G, first on 160 DEV photos, then only for the photos the map is unsure about (17 s per photo).
+- Centre square as a second view for Perception Encoder G, not scored as a round: on 160 DEV photos the likelihood loss changes by -0.007 (-0.036 to +0.019), and by +0.001 next to MetaCLIP 2 giant. Stopped.
+- Round 18 instead: towns and regions (round 8's list) for Perception Encoder G, which profited more from the sights than MetaCLIP 2 did.
+
+## Notes after round 18
+- Towns and regions for Perception Encoder G: +2 (or -1 in place of the city list) on DEV, Im2GPS worse beyond chance. Fifth drop in a row, so finish rule (a) fired after 18 rounds and about 45 awake hours.

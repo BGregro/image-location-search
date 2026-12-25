@@ -35,7 +35,7 @@ def place_table(m):
     """(lat/lon, MP16 photo counts, text features) of the names model m is matched against."""
     z = np.load(D / "places.npz"); ll, n, t = z["ll"], z["n"], text(base_of(m))[0]
     if "fine" in m:
-        y = np.load(D / "places2.npz"); x = np.concatenate([np.load(f) for f in sorted((D / "text2_meta").glob("[0-9]*[0-9].npy"))]); assert len(x) == len(y["n"])
+        y = np.load(D / "places2.npz"); x = np.concatenate([np.load(f) for f in sorted((D / f"text2_{base_of(m)}").glob("[0-9]*[0-9].npy"))]); assert len(x) == len(y["n"])
         ll, n, t = np.concatenate([ll, y["ll"]]), np.concatenate([n, np.where(y["region"], np.minimum(y["n"], 1000), y["n"])]), np.concatenate([t, x])
     if "native" in m:  # the average of the English and the local-language prompt where there is one (loop_native.py)
         k = np.load(D / "native.npz")["idx"]; x = np.concatenate([np.load(f) for f in sorted((D / f"text5_{base_of(m)}").glob("[0-9]*[0-9].npy"))]); t = t.copy(); y = t[k] + x; t[k] = y / np.linalg.norm(y, axis=1, keepdims=True)

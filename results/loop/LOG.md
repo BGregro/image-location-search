@@ -26,3 +26,4 @@ Known limits, noted before the first idea:
 | 15 | 1,435 states and regions in six everyday scenes for both strong models, as fields; 1 variant (DFN5B checked on 512 DEV photos before it and stopped) | 4,381.3 | 56.2% | -15.6 (-36 to +4) | -14.1 | -0.2 (-1 to +0) | -9.7 (-26 to +6) | dropped | 179 |
 | 16 | simpler pooling: field weights that cannot be negative, fewer sources or fields; 5 variants tried, the best is shown | 4,394.3 | 55.7% | -2.6 (-24 to +18) | +8.4 | +0.2 (+0 to +0) | -29.5 (-71 to +7) | dropped | 25 |
 | 17 | local-language city names (45 languages, 3,648 cities) for the giant MetaCLIP 2; 2 variants tried, the better one is shown | 4,397.8 | 56.3% | +0.8 (-8 to +9) | +11.0 | +0.2 (+0 to +1) | -11.2 (-37 to +3) | dropped | 33 |
+| 18 | towns and regions for Perception Encoder G; 2 variants tried, the better one is shown | 4,399.3 | 56.1% | +2.4 (-14 to +19) | +14.5 | -0.3 (-1 to +0) | -17.6 (-43 to -1) | dropped | 157 |

@@ -1,7 +1,7 @@
 """Named sights (Wikidata, CC0) as a name list for MetaCLIP 2: mountains, parks, churches, monuments, bridges ...
 
     python scripts/loop_sights.py places          # data/loop/sights.npz from wikidata_sights.csv (the query is in NOTES.md)
-    python scripts/loop_sights.py embed giant     # data/loop/text3_giant/, resumable
+    python scripts/loop_sights.py embed giant     # data/loop/text3_giant/, resumable; with "towns" the smaller towns and regions of loop_places2.py (text2_<m>/)
 """
 import re, sys, time
 import numpy as np
@@ -22,7 +22,7 @@ def places(cap=20000):
     names = [", ".join(dict.fromkeys(str(p) for p in (r.name_, r.area, r.country) if isinstance(p, str))) for r in d.rename(columns={"name": "name_"}).itertuples()]
     np.savez(D / "sights.npz", names=np.array(names), ll=xy[:, ::-1], n=d.links.to_numpy()); print(len(d), "links from", d.links.min()); print("\n".join(names[::len(d) // 25]))
 
-def embed(m, bs=32, threads=8):
+def embed(m, towns=False, bs=32, threads=8):
     import torch, torch.nn.functional as F
     if m in ("pel", "peg"):  # needs PYTHONPATH, see loop_oc.py
         import loop_oc; net, _, tok = loop_oc.model(m); enc = lambda b: net.encode_text(tok(b))
@@ -33,7 +33,8 @@ def embed(m, bs=32, threads=8):
     if enc is None:
         net = MetaClip2TextModelWithProjection.from_pretrained(META[m], dtype=torch.float32).eval(); tok = AutoTokenizer.from_pretrained(META[m])
         enc = lambda b: net(input_ids=tok(b, return_tensors="pt", padding=True, truncation=True, max_length=77)["input_ids"]).text_embeds
-    T = [f"a photo of {x}." for x in np.load(D / "sights.npz")["names"]]; out = D / f"text3_{m}"; out.mkdir(exist_ok=True); t0 = time.time()
+    T = [f"a photo taken in {x}." for x in np.load(D / "places2.npz")["names"]] if towns else [f"a photo of {x}." for x in np.load(D / "sights.npz")["names"]]
+    out = D / f"text{2 if towns else 3}_{m}"; out.mkdir(exist_ok=True); t0 = time.time()
     for lo in range(0, len(T), 1024):
         p = out / f"{lo:06d}.npy"
         if p.exists(): continue
@@ -41,4 +42,4 @@ def embed(m, bs=32, threads=8):
         np.save(p.with_suffix(".tmp.npy"), np.concatenate(o)); p.with_suffix(".tmp.npy").replace(p); print(m, lo, len(T), round(time.time() - t0), flush=True)
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8"); places() if sys.argv[1] == "places" else embed(sys.argv[2])
+    sys.stdout.reconfigure(encoding="utf-8"); places() if sys.argv[1] == "places" else embed(sys.argv[2], "towns" in sys.argv)
