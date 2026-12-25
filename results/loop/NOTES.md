@@ -114,3 +114,25 @@ SELECT ?i (SAMPLE(?c) AS ?coord) (SAMPLE(?s) AS ?links) (SAMPLE(?n) AS ?name) (S
 - Sights from both strong models: +25 (lower bound +4, so close to chance), +15 on the second seed, +59 on Im2GPS. The same list with one model was dropped in round 11.
 1. Pooling: let confidence decide the weights per photo (minutes, no new features). 2. One more independent encoder (DFN5B ViT-H 378 px, 4 GB), sample first.
 3. Perception Encoder L. 4. Native-language names. 5. Position refinement.
+
+## Notes after round 14
+- Confidence-dependent shares, sharpness or field weights all raise the out-of-fold loss (0.827 to 0.836-0.868): too many numbers for 1,732 photos. A 4x stronger penalty on the field weights lowers the loss a little (0.824) with the same points.
+- Next: DFN5B ViT-H (378 px, Apple, research licence apple-amlr, 4 GB) on 512 DEV photos.
+- DFN5B, not scored as a round: 40.0% within 25 km alone, and it lowers the pooled map in every mix on 512 DEV photos (4,380 to 4,324 at best). Perception Encoder L lowers it too (4,365). Stopped; weights deleted.
+- Next (round 15): 1,435 states and regions in six everyday scenes (`loop_scenes.py`), as fields only, for photos without a city or sight.
+
+## Notes after round 15
+- Region scenes: -16. More fields now cost more than they bring (36 already). Next (round 16): fewer or sign-constrained field weights.
+
+## Notes after round 16
+- Non-negative weights lower the out-of-fold loss (0.827 to 0.821) but not the score (-3). Dropping StreetCLIP and SigLIP2 altogether costs 3 points: they could go if speed matters.
+- The pooling is saturated; only new information can help. Next (round 17): city names in the local language for the multilingual giant MetaCLIP 2.
+
+## Notes after round 17
+- Local-language names: alone 49.0% against 48.7% within 25 km, nothing in the map (+1, +11 on the second seed).
+- Next (round 18): the undistorted centre square as a second view for Perception Encoder G, first on 160 DEV photos, then only for the photos the map is unsure about (17 s per photo).
+- Centre square as a second view for Perception Encoder G, not scored as a round: on 160 DEV photos the likelihood loss changes by -0.007 (-0.036 to +0.019), and by +0.001 next to MetaCLIP 2 giant. Stopped.
+- Round 18 instead: towns and regions (round 8's list) for Perception Encoder G, which profited more from the sights than MetaCLIP 2 did.
+
+## Notes after round 18
+- Towns and regions for Perception Encoder G: +2 (or -1 in place of the city list) on DEV, Im2GPS worse beyond chance. Fifth drop in a row, so finish rule (a) fired after 18 rounds and about 45 awake hours.
