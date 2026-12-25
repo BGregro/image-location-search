@@ -127,3 +127,7 @@ SELECT ?i (SAMPLE(?c) AS ?coord) (SAMPLE(?s) AS ?links) (SAMPLE(?n) AS ?name) (S
 ## Notes after round 16
 - Non-negative weights lower the out-of-fold loss (0.827 to 0.821) but not the score (-3). Dropping StreetCLIP and SigLIP2 altogether costs 3 points: they could go if speed matters.
 - The pooling is saturated; only new information can help. Next (round 17): city names in the local language for the multilingual giant MetaCLIP 2.
+
+## Notes after round 17
+- Local-language names: alone 49.0% against 48.7% within 25 km, nothing in the map (+1, +11 on the second seed).
+- Next (round 18): the undistorted centre square as a second view for Perception Encoder G, first on 160 DEV photos, then only for the photos the map is unsure about (17 s per photo).

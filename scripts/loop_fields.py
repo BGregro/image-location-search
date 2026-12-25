@@ -27,7 +27,7 @@ def text(m):
 def lsm(x): x = x - x.max(1, keepdims=True); return x - np.log(np.exp(x).sum(1, keepdims=True))
 
 # Variants of a model: "metafine" adds the names of places2.npz; "sight" = named sights only, "joint" = cities and sights; "metav" averages the full photo and the two end squares; "metafinev" both.
-def base_of(m): return m.replace("fine", "").replace("sight", "").replace("joint", "").replace("scene", "").removesuffix("v") if m.startswith(("meta", "giant", "pe")) else m
+def base_of(m): return m.replace("fine", "").replace("sight", "").replace("joint", "").replace("scene", "").replace("native", "").removesuffix("v") if m.startswith(("meta", "giant", "pe")) else m
 def views_of(m): return ("full", "a", "b") if m.startswith(("meta", "giant")) and m.endswith("v") else ("full",)
 
 @lru_cache(None)
@@ -37,6 +37,8 @@ def place_table(m):
     if "fine" in m:
         y = np.load(D / "places2.npz"); x = np.concatenate([np.load(f) for f in sorted((D / "text2_meta").glob("[0-9]*[0-9].npy"))]); assert len(x) == len(y["n"])
         ll, n, t = np.concatenate([ll, y["ll"]]), np.concatenate([n, np.where(y["region"], np.minimum(y["n"], 1000), y["n"])]), np.concatenate([t, x])
+    if "native" in m:  # the average of the English and the local-language prompt where there is one (loop_native.py)
+        k = np.load(D / "native.npz")["idx"]; x = np.concatenate([np.load(f) for f in sorted((D / f"text5_{base_of(m)}").glob("[0-9]*[0-9].npy"))]); t = t.copy(); y = t[k] + x; t[k] = y / np.linalg.norm(y, axis=1, keepdims=True)
     if "scene" in m:  # regions in several scenes (loop_scenes.py): text features (regions, scenes, d)
         y = np.load(D / "regions.npz"); x = np.concatenate([np.load(f) for f in sorted((D / f"text4_{base_of(m)}").glob("[0-9]*[0-9].npy"))]); return y["ll"].astype(np.float32), y["n"], x.reshape(len(y["n"]), -1, x.shape[1])
     if "sight" in m or "joint" in m:  # Wikidata sights (loop_sights.py), alone or together with the cities; a sight counts like a city of 100 photos per link^0.5
