@@ -37,7 +37,7 @@ def fit(d, idx, seed, cls, steps=400, l2=0.002, lr=0.03):
     torch.manual_seed(seed); m = cls(d["photo"].shape[1], d["fields"].shape[-1], d["nx"]); opt = torch.optim.AdamW(m.parameters(), lr, weight_decay=0.0); rng = np.random.default_rng(seed)
     for t in range(steps):
         b = rng.choice(idx, 256, replace=False); loss = nll(m.prob(d, b), d["km"][b]).mean() + 0.003 * ((m.w[:, 1:] ** 2).sum() + (m.wx[:, 1:] ** 2).sum()) + l2 * (m.beta ** 2).sum()
-        if cls is not N.Net: loss = loss + 0.02 * (m.tg ** 2).sum() + m.l2b * (m.B ** 2).sum()
+        if hasattr(m, "tg"): loss = loss + 0.02 * (m.tg ** 2).sum() + m.l2b * (m.B ** 2).sum()
         opt.zero_grad(); loss.backward(); opt.step()
         for q in opt.param_groups: q["lr"] = lr * (1 - t / steps) + 0.001
     return m.eval()
