@@ -69,9 +69,9 @@ def train(epochs, bs=1024, lr=1e-3, smooth=75.0, name="cellnet", threads=6):
         if step % 1000 == 0 or step == total: torch.save({"net": net.state_dict(), "opt": opt.state_dict(), "step": step}, ck.with_suffix(".tmp")); ck.with_suffix(".tmp").replace(ck)
     torch.save(net.state_dict(), D / f"{name}.pt"); print("final", check())
 
-def predict(name="cellnet", out="cellp"):
+def predict(name="cellnet", out="cellp", sets=("dev", "osv", "im2gps")):
     C = np.load(D / "cells.npz"); net = Net(len(C["cen"])); net.load_state_dict(torch.load(D / f"{name}.pt", weights_only=True)); net.eval()
-    for s in ("dev", "osv", "im2gps"):
+    for s in sets:
         q = np.load(D / f"base_{s}.npz")["q"][:, :768]
         with torch.inference_mode(): lp = torch.log_softmax(net(torch.tensor(q)), 1).numpy()
         np.savez(D / f"{out}_{s}.npz", lp=lp.astype(np.float32))

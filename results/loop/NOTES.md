@@ -79,3 +79,33 @@
 - What is left: wrong country 18.0% of photos (499 points lost per photo), right country but over 200 km 11.4% (190), 25-200 km 17.5% (50).
 1. Landmark names (Wikidata: sights, mountains, buildings with coordinates) for MetaCLIP 2, as source and fields: city names miss nature and sights.
 2. Native-language and more prompts for city names. 3. Another independent encoder. 4. Boosting instead of the linear pooling. 5. Position refinement.
+
+## Notes after round 11
+- Named sights alone: 41.9% within 25 km on DEV against 48.7% for city names; in the map only +11 to +15 (inside chance), and slightly down on Im2GPS.
+- Query for wikidata_sights.csv (https://qlever.dev/api/wikidata, 11 MB):
+```
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?i (SAMPLE(?c) AS ?coord) (SAMPLE(?s) AS ?links) (SAMPLE(?n) AS ?name) (SAMPLE(?a) AS ?area) (SAMPLE(?k) AS ?country) (GROUP_CONCAT(DISTINCT ?t; separator="|") AS ?types) WHERE {
+ ?i wdt:P625 ?c . ?i wikibase:sitelinks ?s . FILTER(?s >= 10)
+ ?i rdfs:label ?n . FILTER(LANG(?n) = "en")
+ OPTIONAL { ?i wdt:P131 ?pa . ?pa rdfs:label ?a . FILTER(LANG(?a) = "en") }
+ OPTIONAL { ?i wdt:P17 ?pk . ?pk rdfs:label ?k . FILTER(LANG(?k) = "en") }
+ OPTIONAL { ?i wdt:P31 ?pt . ?pt rdfs:label ?t . FILTER(LANG(?t) = "en") }
+ MINUS { ?i wdt:P31/wdt:P279* wd:Q486972 } MINUS { ?i wdt:P31/wdt:P279* wd:Q56061 }
+} GROUP BY ?i
+```
+
+## Round 12 (running)
+- Perception Encoder (Meta, Apache 2.0, `loop_oc.py`; needs open_clip and timm in C:/Users/bodag/.cache/loop_pkgs). City names alone: the L model (2.7 GB, 2 s per photo)
+  44% within 25 km on 512 DEV photos, like MetaCLIP 2 huge; the G model (9.7 GB, 17 s per photo) 49.2% and 4,330 points on 256 photos, better than MetaCLIP 2 giant (47.3%, 4,195).
+- Images: `loop_oc.py images peg im2gps|osv|dev` (resumable), then `loop_nll.py idea12` with zp_peg and its five fields against idea10.
+- `loop_locked.py check` reproduces every kept idea's Im2GPS picks from the saved models; LOCKED itself is untouched.
+
+## Ranking after round 12
+- Perception Encoder G added +118, the second largest step. All 1,732 DEV photos, city names alone: 49.1% within 25 km, 4,273 points.
+- Left: wrong country 14.8% of photos (396 points per photo), right country over 200 km 11.1% (172), 25-200 km 18.2% (53).
+1. Sights again, now from both strong models (the text takes 1.6 hours, no new image features). 2. Native-language names and more prompts.
+3. Pooling: weights that depend on the photo, boosting. 4. Perception Encoder L as one more voice. 5. Position refinement.

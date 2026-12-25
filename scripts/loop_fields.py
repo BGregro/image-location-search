@@ -11,7 +11,7 @@ import loop_score as S
 import loop_idea1 as I
 
 D = S.ROOT / "data/loop"
-TEXT_SCALE = {"gopt": 120.0, "so400m": 120.0, "streetclip": 100.0, "meta": 120.0, "giant": 120.0}
+TEXT_SCALE = {"gopt": 120.0, "so400m": 120.0, "streetclip": 100.0, "meta": 120.0, "giant": 120.0, "pel": 120.0, "peg": 120.0}
 
 @lru_cache(None)
 def feats(name, m, view="full"):
@@ -26,8 +26,8 @@ def text(m):
 
 def lsm(x): x = x - x.max(1, keepdims=True); return x - np.log(np.exp(x).sum(1, keepdims=True))
 
-# Variants of a model: "metafine" adds the names of places2.npz; "metav" averages the full photo and the two end squares; "metafinev" both.
-def base_of(m): return m.replace("fine", "").removesuffix("v") if m.startswith(("meta", "giant")) else m
+# Variants of a model: "metafine" adds the names of places2.npz; "sight" = named sights only, "joint" = cities and sights; "metav" averages the full photo and the two end squares; "metafinev" both.
+def base_of(m): return m.replace("fine", "").replace("sight", "").replace("joint", "").removesuffix("v") if m.startswith(("meta", "giant")) else m
 def views_of(m): return ("full", "a", "b") if m.startswith(("meta", "giant")) and m.endswith("v") else ("full",)
 
 @lru_cache(None)
@@ -37,6 +37,9 @@ def place_table(m):
     if "fine" in m:
         y = np.load(D / "places2.npz"); x = np.concatenate([np.load(f) for f in sorted((D / "text2_meta").glob("[0-9]*[0-9].npy"))]); assert len(x) == len(y["n"])
         ll, n, t = np.concatenate([ll, y["ll"]]), np.concatenate([n, np.where(y["region"], np.minimum(y["n"], 1000), y["n"])]), np.concatenate([t, x])
+    if "sight" in m or "joint" in m:  # Wikidata sights (loop_sights.py), alone or together with the cities; a sight counts like a city of 100 photos per link^0.5
+        y = np.load(D / "sights.npz"); x = np.concatenate([np.load(f) for f in sorted((D / f"text3_{base_of(m)}").glob("[0-9]*[0-9].npy"))]); assert len(x) == len(y["n"]); k = 100 * np.sqrt(y["n"])
+        ll, n, t = (y["ll"], k, x) if "sight" in m else (np.concatenate([ll, y["ll"]]), np.concatenate([n, k]), np.concatenate([t, x]))
     return ll.astype(np.float32), n, t
 
 def view_logits(name, m, t): return TEXT_SCALE[base_of(m)] * np.mean([feats(name, base_of(m), v) for v in views_of(m)], 0) @ t.T
