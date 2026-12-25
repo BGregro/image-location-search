@@ -118,3 +118,8 @@ SELECT ?i (SAMPLE(?c) AS ?coord) (SAMPLE(?s) AS ?links) (SAMPLE(?n) AS ?name) (S
 ## Notes after round 14
 - Confidence-dependent shares, sharpness or field weights all raise the out-of-fold loss (0.827 to 0.836-0.868): too many numbers for 1,732 photos. A 4x stronger penalty on the field weights lowers the loss a little (0.824) with the same points.
 - Next: DFN5B ViT-H (378 px, Apple, research licence apple-amlr, 4 GB) on 512 DEV photos.
+- DFN5B, not scored as a round: 40.0% within 25 km alone, and it lowers the pooled map in every mix on 512 DEV photos (4,380 to 4,324 at best). Perception Encoder L lowers it too (4,365). Stopped; weights deleted.
+- Next (round 15): 1,435 states and regions in six everyday scenes (`loop_scenes.py`), as fields only, for photos without a city or sight.
+
+## Notes after round 15
+- Region scenes: -16. More fields now cost more than they bring (36 already). Next (round 16): fewer or sign-constrained field weights.

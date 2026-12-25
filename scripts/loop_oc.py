@@ -10,14 +10,14 @@ import torch, torch.nn.functional as F
 import loop_score as S
 from loop_text import CITY
 D = S.ROOT / "data/loop"
-OC = {"pel": ("PE-Core-L-14-336", "timm/PE-Core-L-14-336"), "peg": ("PE-Core-bigG-14-448", "timm/PE-Core-bigG-14-448")}
-W = {"pel": 1024, "peg": 1280}  # feature widths
+OC = {"pel": ("PE-Core-L-14-336", "timm/PE-Core-L-14-336"), "peg": ("PE-Core-bigG-14-448", "timm/PE-Core-bigG-14-448"), "dfn": ("ViT-H-14-378-quickgelu", None)}  # dfn: Apple DFN5B, tag of open_clip, research licence
+W = {"pel": 1024, "peg": 1280, "dfn": 1024}  # feature widths
 
 def model(m):
     import open_clip
     from huggingface_hub import hf_hub_download
     a, r = OC[m]; torch.set_num_threads(8)
-    net, _, pp = open_clip.create_model_and_transforms(a, pretrained=hf_hub_download(r, "open_clip_model.safetensors"), image_resize_mode="squash")
+    net, _, pp = open_clip.create_model_and_transforms(a, pretrained=hf_hub_download(r, "open_clip_model.safetensors") if r else "dfn5b", image_resize_mode="squash")
     return net.eval(), pp, open_clip.get_tokenizer(a)
 
 def save(p, x): np.save(p.with_suffix(".tmp.npy"), x); p.with_suffix(".tmp.npy").replace(p)
