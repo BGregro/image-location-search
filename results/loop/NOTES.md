@@ -103,3 +103,9 @@ SELECT ?i (SAMPLE(?c) AS ?coord) (SAMPLE(?s) AS ?links) (SAMPLE(?n) AS ?name) (S
   44% within 25 km on 512 DEV photos, like MetaCLIP 2 huge; the G model (9.7 GB, 17 s per photo) 49.2% and 4,330 points on 256 photos, better than MetaCLIP 2 giant (47.3%, 4,195).
 - Images: `loop_oc.py images peg im2gps|osv|dev` (resumable), then `loop_nll.py idea12` with zp_peg and its five fields against idea10.
 - `loop_locked.py check` reproduces every kept idea's Im2GPS picks from the saved models; LOCKED itself is untouched.
+
+## Ranking after round 12
+- Perception Encoder G added +118, the second largest step. All 1,732 DEV photos, city names alone: 49.1% within 25 km, 4,273 points.
+- Left: wrong country 14.8% of photos (396 points per photo), right country over 200 km 11.1% (172), 25-200 km 18.2% (53).
+1. Sights again, now from both strong models (the text takes 1.6 hours, no new image features). 2. Native-language names and more prompts.
+3. Pooling: weights that depend on the photo, boosting. 4. Perception Encoder L as one more voice. 5. Position refinement.

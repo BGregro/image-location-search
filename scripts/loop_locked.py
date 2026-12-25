@@ -16,7 +16,8 @@ import loop_nll as N
 D = S.ROOT / "data/loop"; S.SETS["locked"] = "im2gps3k"
 F = lambda *ms: ["cell_50", "cell_200", "cell_700", "cell_cc"] + [x for m in ms for x in (f"zp_{m}_50", f"zp_{m}_200", f"zp_{m}_700", f"zpcc_{m}", f"zc_{m}")]
 Z = lambda *ms: (["cell"] + [f"zp_{m}" for m in ms], F(*ms))
-STEPS = {"idea5": Z("streetclip"), "idea6": Z("streetclip", "gopt"), "idea7": Z("streetclip", "gopt", "meta"), "idea10": Z("streetclip", "gopt", "meta", "giant")}
+STEPS = {"idea5": Z("streetclip"), "idea6": Z("streetclip", "gopt"), "idea7": Z("streetclip", "gopt", "meta"), "idea10": Z("streetclip", "gopt", "meta", "giant"),
+         "idea12": Z("streetclip", "gopt", "meta", "giant", "peg")}
 
 def picks(run, name):
     """Guesses of a saved run (or idea 1, whose fit is repeated: same seed, same numbers) before the street rule."""
