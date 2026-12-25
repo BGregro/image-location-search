@@ -114,3 +114,7 @@ SELECT ?i (SAMPLE(?c) AS ?coord) (SAMPLE(?s) AS ?links) (SAMPLE(?n) AS ?name) (S
 - Sights from both strong models: +25 (lower bound +4, so close to chance), +15 on the second seed, +59 on Im2GPS. The same list with one model was dropped in round 11.
 1. Pooling: let confidence decide the weights per photo (minutes, no new features). 2. One more independent encoder (DFN5B ViT-H 378 px, 4 GB), sample first.
 3. Perception Encoder L. 4. Native-language names. 5. Position refinement.
+
+## Notes after round 14
+- Confidence-dependent shares, sharpness or field weights all raise the out-of-fold loss (0.827 to 0.836-0.868): too many numbers for 1,732 photos. A 4x stronger penalty on the field weights lowers the loss a little (0.824) with the same points.
+- Next: DFN5B ViT-H (378 px, Apple, research licence apple-amlr, 4 GB) on 512 DEV photos.
