@@ -2,7 +2,8 @@
 
     python scripts/loop_locked.py check      # the saved models must reproduce the Im2GPS guard picks (no LOCKED data)
     python scripts/loop_locked.py inputs     # LOCKED inputs, same code as DEV; prints no result; then the image features:
-                                             #   loop_feats.py --sets locked --models streetclip gopt meta giant ; loop_oc.py images peg locked
+    python scripts/loop_locked.py run loop_feats.py --sets locked --models streetclip gopt meta giant --threads 8
+    PYTHONPATH=C:/Users/bodag/.cache/loop_pkgs python scripts/loop_locked.py run loop_oc.py images peg locked
     python scripts/loop_locked.py score      # once: writes data/loop/locked.npz and results/loop/LOCKED.md, refuses to run again
 """
 from __future__ import annotations
@@ -62,4 +63,8 @@ def score():
     L.append(""); w = {k: (d[k] <= 25).astype(float) for k in ("BASELINE", last)}; q = 100 * (w[last] - w["BASELINE"]); L.append(f"Within 25 km, best vs BASELINE: {q.mean():+.1f} points of percentage ({'{:+.1f} to {:+.1f}'.format(*S.boot(q))}; by photographer {'{:+.1f} to {:+.1f}'.format(*S.boot(q, cl))}).")
     (S.ROOT / "results/loop/LOCKED.md").write_text("\n".join(L) + "\n", encoding="utf-8"); print("\n".join(L))
 
-if __name__ == "__main__": {"check": check, "inputs": inputs, "score": score}[sys.argv[1]]()
+def run():
+    """Another loop script with "locked" known as a photo set (loop_score.py stays untouched)."""
+    import runpy; sys.argv = sys.argv[2:]; runpy.run_path(str(Path(__file__).with_name(sys.argv[0])), run_name="__main__")
+
+if __name__ == "__main__": {"check": check, "inputs": inputs, "run": run, "score": score}[sys.argv[1]]()
