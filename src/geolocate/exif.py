@@ -15,6 +15,16 @@ def _to_degrees(value) -> float:
     return d + m / 60 + s / 3600
 
 
+def read_date(img: Image.Image) -> str | None:
+    """The day a photo was taken (YYYY-MM-DD) from its EXIF data, or None if absent."""
+    try:
+        value = str(img.getexif().get_ifd(0x8769).get(0x9003) or "")  # DateTimeOriginal: "2005:04:12 10:31:00"
+    except Exception:
+        return None
+    day = value[:10].replace(":", "-")
+    return day if len(day) == 10 and day[:4].isdigit() and day > "1970" else None
+
+
 def read_gps(path: str | Path) -> tuple[float, float] | None:
     """Return (lat, lon) from the photo's EXIF data, or None if absent.
 

@@ -8,7 +8,7 @@ letter, a property listing, an invoice. This module turns that text into
   with its candidate coordinates. Ambiguous names (Paris, France / Paris,
   Texas) keep all candidates; the photos decide between them later.
 - `countries`: country names mentioned (pycountry).
-- `dates`: dates in common formats, for the report only.
+- `dates`: dates in common formats, for the report and for matching known trips (trips.py).
 - `addresses`: only *how many* street-address-like strings were seen. The
   addresses themselves are never stored or printed: the tool stays at city
   level, and a street address next to a photo of a home is exactly the kind of
@@ -52,10 +52,13 @@ ADDRESS_RE = re.compile(
 MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec"
 DATE_RES = [
     re.compile(r"\b(19|20)\d\d-[01]\d-[0-3]\d\b"),
-    re.compile(r"\b[0-3]?\d[/.][01]?\d[/.](19|20)\d\d\b"),
+    re.compile(r"\b[0-3]?\d[/.][0-3]?\d[/.](19|20)\d\d\b"),  # day first or month first (US)
     re.compile(rf"\b({MONTHS})[a-z]*\.?\s+[0-3]?\d,?\s+(19|20)\d\d\b", re.IGNORECASE),
     re.compile(rf"\b[0-3]?\d\s+({MONTHS})[a-z]*\.?\s+(19|20)\d\d\b", re.IGNORECASE),
 ]
+MONTH_RE = re.compile(  # "April 2005"
+    r"\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|"
+    r"dec(ember)?)\.?,?\s+(19|20)\d\d\b", re.IGNORECASE)
 WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ][\w'’-]*")
 
 
@@ -144,6 +147,8 @@ def read_clues(text: str) -> TextClues:
     for r in DATE_RES:
         for m in r.finditer(text):
             out.dates[m.group(0)] += 1
+    for m in MONTH_RE.finditer(DATE_RES[-1].sub(" ", text)):  # not the end of "12 April 2005"
+        out.dates[m.group(0)] += 1
     gaz, countries = gazetteer(), country_names()
     words = [(m.group(0), m.start()) for m in WORD_RE.finditer(text)]
     i = 0
