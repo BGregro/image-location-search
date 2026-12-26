@@ -87,7 +87,7 @@ def local_details(image, s: KnownSettings = KnownSettings()) -> tuple[np.ndarray
     rgb = np.asarray(im)
     allowed = (~grey_area(rgb)).astype(np.uint8) * 255
     kps, desc = cv2.SIFT_create(nfeatures=s.keypoints).detectAndCompute(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), allowed)
-    if desc is None:
+    if desc is None or not len(kps):  # e.g. an almost blank photo; OpenCV gives either
         return np.zeros((0, 2), np.float32), np.zeros((0, 128), np.uint8)
     return np.array([k.pt for k in kps], np.float32), desc.astype(np.uint8)
 

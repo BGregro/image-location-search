@@ -78,6 +78,17 @@ def test_person_mask_outline_is_not_a_detail():
     assert len(pts) and not inside.any()
 
 
+def test_photo_without_details_can_be_saved(tmp_path):
+    pytest.importorskip("cv2")
+    from geolocate.known_places import Library, local_details
+
+    details = [local_details(x) for x in (scene(1), Image.new("RGB", (400, 400), (200, 200, 200)))]
+    assert details[1][0].shape == (0, 2) and details[1][1].shape == (0, 128)
+    refs = [{"id": f"ref_{i}", "title": f"{i}.jpg", "place": "x"} for i in (1, 2)]
+    Library({"x": {}}, refs, np.eye(2, 4, dtype=np.float32), details).save(tmp_path)
+    assert [len(p) for p, _ in Library.load(tmp_path).details] == [len(details[0][0]), 0]
+
+
 def test_group_verdicts():
     assert group_verdict({"1": [hit("a", True)], "2": [hit("b")]})["place"] == "a"
     assert group_verdict({"1": [hit("a", True)], "2": [hit("b", True)]})["verdict"] == "conflict"
