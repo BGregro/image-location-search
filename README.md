@@ -467,6 +467,12 @@ python scripts/eval_mp16_rerank.py --save-model   # results/mp16_rerank/summary.
 
 The local clue reader (Qwen3.5-2B) read 1,000 outdoor im2gps3k photos, and its country answer and the place names it found became extra features and candidates. That gained +16 GeoGuessr points (95% range −7 to +40, so possibly chance), and on Im2GPS it lost 43 (−102 to −5). Only 86 photos gave a place name, and only 17 of those had one near the true place. So `--method mp16` is unchanged. Details: [`results/clue_rerank/summary.md`](results/clue_rerank/summary.md).
 
+##### Improvement loop: +576 on held-out photos, research scripts only
+
+An 18-round loop combined the existing sources with five image-text models that match a photo to city names, plus 20,000 Wikidata sights, in one probability map per photo. On 735 held-out outdoor im2gps3k photos, scored once at the end, it reaches **4,309 GeoGuessr points against 3,733** for the retrained reranker: +576, 95% range +471 to +682. Guesses within 25 km go from 40.5% to 50.2%.
+
+It is not in `--method mp16`. The three strongest models need about 33 seconds per photo on a laptop CPU and about 32 GB of downloads, and two of them are licensed for non-commercial use only. Step-by-step numbers and limits: [`results/loop/summary.md`](results/loop/summary.md).
+
 ##### Fast MP16 lookup (compact index)
 
 A full scan of the 38 GB index took ~1.5 minutes per call, and on a 14-photo test it filled the RAM (75 minutes in all). `scripts/build_mp16_compact.py` builds, once and in ~3 minutes, a compact copy: PCA to 512 dimensions, float16, 4.2 GB, kept in RAM. A search takes the top 1,000 rows from it in one pass for all photos, then rescores those rows exactly with the original vectors.
