@@ -31,9 +31,10 @@ geolocate-collection = "geolocate.collection:main"
 geolocate-bulk = "geolocate.bulk:main"
 geolocate-area = "geolocate.neighbourhood:main"
 geolocate-trips = "geolocate.trips:main"
+geolocate-known = "geolocate.known_places:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-geolocate = ["router.npz", "mp16_rerank.npz", "climate.npz", "season.npz"]
+geolocate = ["router.npz", "mp16_rerank.npz", "climate.npz", "season.npz", "known_places.json"]

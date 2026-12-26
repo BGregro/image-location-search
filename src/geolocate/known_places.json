@@ -1,0 +1,53 @@
+{
+  "_about": "Jeffrey Epstein's own publicly documented properties, and where public reference photos of them are. Coordinates are city/island level (0.1 degree). Do not add homes of other private people. Text only: no photos are stored in this repository.",
+  "_sources_note": "exclude_matching leaves out papers, framed photos and personal items: they say little about a room and may show people. Great Saint James and Paris have no usable public photos on Commons yet.",
+  "places": {
+    "nyc-townhouse": {"name": "Manhattan townhouse (Herbert N. Straus House)", "city": "New York City", "country": "US", "lat": 40.8, "lon": -74.0, "years": "1998-2021", "about": "https://en.wikipedia.org/wiki/Properties_of_Jeffrey_Epstein"},
+    "palm-beach": {"name": "Palm Beach house (demolished 2021)", "city": "Palm Beach, Florida", "country": "US", "lat": 26.7, "lon": -80.0, "years": "1990-2021", "about": "https://en.wikipedia.org/wiki/Properties_of_Jeffrey_Epstein"},
+    "zorro-ranch": {"name": "Zorro Ranch", "city": "Stanley, New Mexico", "country": "US", "lat": 35.3, "lon": -106.0, "years": "1993-2023", "about": "https://en.wikipedia.org/wiki/Properties_of_Jeffrey_Epstein"},
+    "little-saint-james": {"name": "Little Saint James island", "city": "U.S. Virgin Islands", "country": "VI", "lat": 18.3, "lon": -64.8, "years": "1998-2023", "about": "https://en.wikipedia.org/wiki/Properties_of_Jeffrey_Epstein"},
+    "great-saint-james": {"name": "Great Saint James island", "city": "U.S. Virgin Islands", "country": "VI", "lat": 18.3, "lon": -64.8, "years": "2016-2023", "about": "https://en.wikipedia.org/wiki/Properties_of_Jeffrey_Epstein"},
+    "paris-apartment": {"name": "Paris apartment (Avenue Foch)", "city": "Paris", "country": "FR", "lat": 48.9, "lon": 2.3, "years": "2001-2022", "about": "https://en.wikipedia.org/wiki/Properties_of_Jeffrey_Epstein"}
+  },
+  "sources": [
+    {
+      "place": "nyc-townhouse",
+      "commons_category": "2019 FBI raid on Epstein's townhouse",
+      "exclude_matching": "document|report|letter\\b|receipt|invoice|passport|handwritten|envelope|album|photograph|\\bphotos?\\b|obscured images|\\bCDs?\\b|\\bDVDs?\\b|\\bdiscs?\\b|hard drive|laptop|redacted|\\bpage\\b|cash|massage|nude|\\bsex|blueprint|\\bmap\\b|label"
+    },
+    {
+      "place": "nyc-townhouse",
+      "commons_category": "Herbert N. Straus House",
+      "exclude_matching": "^11 E71"
+    },
+    {
+      "place": "palm-beach",
+      "commons_category": "2005 Palm Beach Police raid on Epstein's mansion",
+      "exclude_matching": "document|report|letter\\b|receipt|invoice|passport|handwritten|envelope|album|photograph|\\bphotos?\\b|obscured images|\\bCDs?\\b|\\bDVDs?\\b|\\bdiscs?\\b|hard drive|laptop|redacted|\\bpage\\b|cash|massage|nude|\\bsex|blueprint|\\bmap\\b|label"
+    },
+    {
+      "place": "little-saint-james",
+      "commons_category": "2019 FBI raid on Epstein's private island",
+      "exclude_matching": "document|report|letter\\b|receipt|invoice|passport|handwritten|envelope|album|photograph|\\bphotos?\\b|obscured images|\\bCDs?\\b|\\bDVDs?\\b|\\bdiscs?\\b|hard drive|laptop|redacted|\\bpage\\b|cash|massage|nude|\\bsex|blueprint|\\bmap\\b|label"
+    },
+    {
+      "place": "little-saint-james",
+      "commons_category": "Little Saint James, U.S. Virgin Islands",
+      "exclude_matching": "document|report|letter\\b|receipt|invoice|passport|handwritten|envelope|album|photograph|\\bphotos?\\b|obscured images|\\bCDs?\\b|\\bDVDs?\\b|\\bdiscs?\\b|hard drive|laptop|redacted|\\bpage\\b|cash|massage|nude|\\bsex|blueprint|\\bmap\\b|label|maps?\\b|^OSM|UMBRA|stadtplan|^W end|^DJI 0360 - Aerial"
+    },
+    {
+      "place": "little-saint-james",
+      "commons_category": "The Temple, Little Saint James",
+      "exclude_matching": "document|report|letter\\b|receipt|invoice|passport|handwritten|envelope|album|photograph|\\bphotos?\\b|obscured images|\\bCDs?\\b|\\bDVDs?\\b|\\bdiscs?\\b|hard drive|laptop|redacted|\\bpage\\b|cash|massage|nude|\\bsex|blueprint|\\bmap\\b|label"
+    },
+    {
+      "place": "zorro-ranch",
+      "commons_files": [
+        "GX-328 - Zorro Ranch, NM - Dirt road under a wooden gate with a letter Z above it.jpg",
+        "Rancho San Rafael entrance and sign.jpg",
+        "Rancho San Rafael entrance gate.jpg",
+        "Rancho San Rafael entrance.jpg"
+      ]
+    }
+  ]
+}
