@@ -353,7 +353,8 @@ def build(config: dict, out, work_dir=None, masker=None, embedder=None, s: Known
     lib = save()
     for pid in config["places"]:
         log(f"  {pid}: {sum(r['place'] == pid for r in refs)} reference photos")
-    log(f"Library: {len(refs)} photos described, {failed} failed{" (run again to retry them)" if failed else ""}. No images kept.")
+    retry = " (run again to retry them)" if failed else ""
+    log(f"Library: {len(refs)} photos described, {failed} failed{retry}. No images kept.")
     return lib
 
 

@@ -136,6 +136,33 @@ Second test, same PDFs on a laptop CPU, `auto` vs `mp16` and group thresholds 0.
 
 Third test, mask fill: do the grey masks mislead the models in general? On 600 im2gps3k photos with at least 3% masked, filling the grey area before embedding did not beat plain grey. The fills tried were mean colour, OpenCV or LaMa inpainting, and person-free crops. `mean` came closest (+20 GeoGuessr points, 95% range −48 to +85), while crops lost about 400. So `grey` stays the default, and `--fill` (on `geolocate-collection` and `geolocate-place`) is there for experiments. Fills work from the masked copy only and are never saved or shown. Details: [results/mask_fill/summary.md](results/mask_fill/summary.md).
 
+### Known trips and places (opt-in)
+
+Some collections come with public records of where the photos could have been taken, such as flight logs. `--trips` uses them to choose between the places a photo already suggests:
+
+```bash
+pip install -e ".[collection,trips]"
+geolocate-trips flights.csv -o visits.csv                      # date + airports -> places and dates
+geolocate-collection docs/ -o out/ --trips visits.csv          # several files are fine, also in geolocate-bulk
+```
+
+- **Places and dates only.** `geolocate-trips` reads the date, airports and aircraft. Passenger columns are never read or stored, so it doesn't build anyone's travel history. Airport codes are looked up offline. You can also write `visits.csv` by hand (`place,lat,lon,start,end,source`; no dates = a known place).
+- **A nudge.** A place in the records gets 2-3x the odds, or up to 8x when the photo's date falls in a stay there. Dates come from the photo's metadata, text inside the photo, its page (half weight) and nearby pages (quarter weight). A place that isn't in the records loses nothing, and a place the photo doesn't suggest is never proposed.
+- **Season check for photos without a date.** The tool reads the season in the outdoor photos (how warm it looks, snow or not) and compares it with *all* documented stays at each candidate place, on average. Stays that fit raise the place's bonus, stays that don't shrink it. A place visited all year round gets nothing extra, because some stay would always fit. Turn it off with `--no-season`. See [season.py](src/geolocate/season.py).
+- **Honest confidence.** The confidence counts the photos and text only. The report names the supporting record and says when it changed the guess ("Was ...").
+
+Test: real Im2GPS photos (237, GeoCLIP only) with *simulated* lists of 100 visited places. This checks the mechanism, not the accuracy on a real collection. Details: [results/trips/README.md](results/trips/README.md).
+
+| Records | Median km | Within 25 km |
+|---|---|---|
+| none (photos only) | 47 | 46.8% |
+| true place listed, no date | 21 | 52.7% |
+| true place listed, right date | 17 | 63.6% |
+| true place listed, wrong date | 22 | 52.7% |
+| true place missing from the list | 78 | 45.6% |
+
+The season check, on 585 dated street photos (dates hidden, simulated lists): the real date beats a random date at the same place 62% of the time, and 73% where seasons are strong (50% = guessing). With trips it adds +54 GeoGuessr points when the true place has a single stay, and nothing measurable when it has three or more. It costs nothing measurable when the list is wrong. Details: [results/season/README.md](results/season/README.md).
+
 ## Huge document releases: bulk mode (no originals kept)
 
 For releases too big to keep (thousands of PDFs or multi-GB ZIP archives), `geolocate-bulk` downloads them a batch at a time and keeps **only** masked photos, embeddings and guesses. No original file and no unmasked image stays on the disk.
@@ -485,6 +512,12 @@ python scripts/eval_mp16_rerank.py --save-model   # results/mp16_rerank/summary.
 
 The local clue reader (Qwen3.5-2B) read 1,000 outdoor im2gps3k photos, and its country answer and the place names it found became extra features and candidates. That gained +16 GeoGuessr points (95% range −7 to +40, so possibly chance), and on Im2GPS it lost 43 (−102 to −5). Only 86 photos gave a place name, and only 17 of those had one near the true place. So `--method mp16` is unchanged. Details: [`results/clue_rerank/summary.md`](results/clue_rerank/summary.md).
 
+##### Improvement loop: +576 on held-out photos, research scripts only
+
+An 18-round loop combined the existing sources with five image-text models that match a photo to city names, plus 20,000 Wikidata sights, in one probability map per photo. On 735 held-out outdoor im2gps3k photos, scored once at the end, it reaches **4,309 GeoGuessr points against 3,733** for the retrained reranker: +576, 95% range +471 to +682. Guesses within 25 km go from 40.5% to 50.2%.
+
+It is not in `--method mp16`. The three strongest models need about 33 seconds per photo on a laptop CPU and about 32 GB of downloads, and two of them are licensed for non-commercial use only. Step-by-step numbers and limits: [`results/loop/summary.md`](results/loop/summary.md).
+
 ##### Fast MP16 lookup (compact index)
 
 A full scan of the 38 GB index took ~1.5 minutes per call, and on a 14-photo test it filled the RAM (75 minutes in all). `scripts/build_mp16_compact.py` builds, once and in ~3 minutes, a compact copy: PCA to 512 dimensions, float16, 4.2 GB, kept in RAM. A search takes the top 1,000 rows from it in one pass for all photos, then rescores those rows exactly with the original vectors.
@@ -531,6 +564,9 @@ src/geolocate/
   masking.py   masks every person with solid grey before a photo is saved or shown
   mask_fill.py what the models see for a masked photo (--fill; default grey, see results/mask_fill)
   doc_clues.py place names, countries, dates (and an address count) from document text
+  trips.py     known trips and places as a gentle nudge (`--trips`, `geolocate-trips`)
+  known_places.py recognise places from public reference photos (`geolocate-known`; places in known_places.json)
+  season.py    season in a photo vs the dates of the known stays (season.npz, climate.npz)
   photo_text.py read text inside photos: Tesseract OCR or the local Qwen3.5 VLM
   mp16.py      Flickr lookup with G3's MP16 index: memory-mapped search, G3 query encoder, MP16Locator
   mp16_rerank.py learned reranker for auto + MP16 (mp16_rerank.npz = weights)
@@ -556,6 +592,9 @@ scripts/
   prepare_people_set.py / eval_mask_fill.py              mask im2gps3k photos with people; compare mask fills
   cache_clue_text.py / eval_clue_rerank.py               read clues and text with the VLM; test them in the reranker
   cache_masked_evidence.py / eval_confidence.py          how honest is the confidence on masked photos? fit the calibration
+  prepare_season_set.py / train_season.py / eval_season.py  the season check: data, training, test
+  eval_trips.py                                          known trips: help and harm, with simulated records
+  loop_*.py                                              the improvement loop (research; see results/loop/NOTES.md)
 tests/               unit tests (run with `pytest`)
 ```
 

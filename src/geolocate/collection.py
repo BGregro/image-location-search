@@ -41,6 +41,7 @@ from pathlib import Path
 import numpy as np
 
 from .doc_clues import TextClues, read_clues, text_evidence
+from .exif import read_date
 from .same_place import IMAGE_SUFFIXES, Evidence, FuseSettings, describe
 
 COORD_DECIMALS = 1  # city level: 0.1 degree is ~11 km
@@ -69,6 +70,7 @@ class Photo:
     people: int
     masked_fraction: float
     text_clues: dict = field(default_factory=dict)  # clues read inside the photo (TextClues json)
+    taken: str | None = None  # day from the EXIF data of a loose image, YYYY-MM-DD
 
 
 # --- 1-3. Extraction, masking, text -------------------------------------------------
@@ -142,7 +144,7 @@ def extract(inputs, out: Path, masker, s: CollectionSettings, ocr=None, photo_re
     by_fp = {p["fingerprint"]: p for p in m["photos"]}
     (out / "photos").mkdir(parents=True, exist_ok=True)
 
-    def add(image, doc_name, page_no):
+    def add(image, doc_name, page_no, taken=None):
         arr = np.asarray(image.convert("L"), np.float32)
         if arr.std() < s.min_std:
             m["skipped"] += 1
@@ -161,6 +163,8 @@ def extract(inputs, out: Path, masker, s: CollectionSettings, ocr=None, photo_re
             clues = read_clues(photo_reader.read(r.image))
         rec = {"id": pid, "file": name, "sources": [src], "size": list(image.size), "people": r.people,
                "masked_fraction": round(r.masked_fraction, 4), "fingerprint": fp, "text_clues": clues.to_json()}
+        if taken:
+            rec["taken"] = taken
         m["photos"].append(rec)
         by_fp[fp] = rec
 
@@ -186,7 +190,7 @@ def extract(inputs, out: Path, masker, s: CollectionSettings, ocr=None, photo_re
             doc.close()  # Windows can't delete a file that is still open
         else:
             with Image.open(path) as im:
-                add(im.convert("RGB"), key, None)
+                add(im.convert("RGB"), key, None, read_date(im))
         m["docs"].append(key)
         manifest_path.write_text(json.dumps(m, indent=1, ensure_ascii=False), encoding="utf-8")  # resume point per document
     return m
@@ -291,6 +295,57 @@ def group_text(m, members, s: CollectionSettings) -> TextClues:
     return total
 
 
+def group_dates(m, members, s: CollectionSettings) -> list:
+    """Possible dates of a group's photos for trips.py: [((first day, last day), weight)].
+
+    A date in the photo's metadata or inside the photo counts fully, one on its page half (it
+    may be the date of the letter around it) and one on a nearby page a quarter. Dates in the
+    rest of the document are ignored."""
+    from .trips import parse_dates
+
+    best: dict = {}
+
+    def add(texts, w):
+        for t in texts:
+            for span in parse_dates(t):
+                best[span] = max(best.get(span, 0), w)
+
+    for p in members:
+        if p.get("taken"):
+            add([p["taken"]], 1.0)
+        add(p["text_clues"].get("dates", {}), 1.0)
+        for src in p["sources"]:
+            if src["page"] is None:
+                continue
+            for off in range(-s.page_window, s.page_window + 1):
+                if c := m["pages"].get(src["doc"], {}).get(str(src["page"] + off)):
+                    add(c["dates"], 0.5 if off == 0 else 0.25)
+    return sorted(best.items())
+
+
+def photo_features(m, out: Path, encoder=None) -> dict[str, np.ndarray]:
+    """CLIP features of the masked photos for season.py, cached in out/cache/clip.npz."""
+    from PIL import Image
+
+    cache = out / "cache" / "clip.npz"
+    have = {}
+    if cache.exists():
+        z = np.load(cache)
+        have = dict(zip(z["ids"].tolist(), z["x"].astype(np.float32)))
+    todo = [p for p in m["photos"] if p["id"] not in have]
+    if todo:
+        if encoder is None:
+            from .season import ClipFeatures
+
+            encoder = ClipFeatures()
+        for i in range(0, len(todo), 16):
+            part = todo[i : i + 16]
+            have |= zip([p["id"] for p in part], encoder([Image.open(out / p["file"]).convert("RGB") for p in part]))
+        cache.parent.mkdir(exist_ok=True)
+        np.savez(cache, ids=np.array(list(have)), x=np.stack(list(have.values())).astype(np.float16))
+    return have
+
+
 # --- 5. Geolocation ------------------------------------------------------------------
 
 
@@ -362,20 +417,34 @@ def confidence_label(conf: float, fit_share: float, n_scenes: int, n_photos: int
 TEXT = "(document text)"
 
 
-def locate_group(scenes, evidence: dict[str, Evidence], clues: TextClues, fuse: FuseSettings):
-    """scenes: list of member lists (photos of one view). Returns the group's location dict."""
+def locate_group(scenes, evidence: dict[str, Evidence], clues: TextClues, fuse: FuseSettings, trips=None,
+                 dates=(), season=None):
+    """scenes: list of member lists (photos of one view). Returns the group's location dict.
+
+    trips (trips.TripPrior), the group's dates and season (season.SeasonReading) only choose between the places the photos
+    and text already suggest. The confidence and label count the photos and text alone, so a
+    guess that was moved by a trip record shows the lower support it really has."""
     names = [",".join(p["id"] for p in sc) for sc in scenes]
     evs = [pool([evidence[p["id"]] for p in sc]) for sc in scenes]
     if (t := text_evidence(clues)) is not None:
         names.append(TEXT)
         evs.append(t)
     masked = float(np.mean([p.get("masked_fraction", 0.0) for sc in scenes for p in sc]))
-    g = describe(names, evs, fuse, top_k=3, geocode=True, masked_fraction=masked)
+    g = describe(names, evs, fuse, top_k=3, geocode=True, masked_fraction=masked,
+                 prior=None if trips is None else lambda pts: trips(pts, dates, season))
     views = [ph for ph in g.photos if ph.image != TEXT]
     fit_share = sum(ph.verdict == "fits" for ph in views) / max(len(views), 1)
     text_fit = next((ph.verdict for ph in g.photos if ph.image == TEXT), None)
     n_photos = sum(len(sc) for sc in scenes)
     r = lambda x: round(x, COORD_DECIMALS)
+    extra = {}
+    if trips is not None:
+        from .same_place import cross_km
+
+        plain = describe(names, evs, fuse, top_k=1, geocode=True, masked_fraction=masked)
+        moved = float(cross_km([[plain.lat, plain.lon]], [[g.lat, g.lon]])[0, 0]) > fuse.radius_km
+        extra["trips"] = {"support": trips.explain(g.lat, g.lon, dates, season), "moved": moved,
+                          "without": str(plain.place) if plain.place else None}
     return {
         "lat": r(g.lat), "lon": r(g.lon), "place": str(g.place) if g.place else None,
         "country": g.place.country if g.place else None,
@@ -388,6 +457,7 @@ def locate_group(scenes, evidence: dict[str, Evidence], clues: TextClues, fuse: 
         "alternatives": [{"lat": r(a["lat"]), "lon": r(a["lon"]), "place": a.get("place"),
                           "confidence": round(a["prob"], 3)} for a in g.alternatives],
         "per_view": [{"photos": ph.image.split(","), "verdict": ph.verdict, "alone": ph.own_place} for ph in views],
+        **extra,
     }
 
 
@@ -516,7 +586,22 @@ def clue_text(c: TextClues, n: int = 4) -> str:
     return ", ".join(bits) or "none"
 
 
+def trip_text(loc: dict | None) -> str:
+    """The report's "Known trips" cell."""
+    t = (loc or {}).get("trips")
+    if not t:
+        return "-"
+    e = t["support"]
+    if e is None:
+        return "no record nearby"
+    kind = "date matches" if e["date_match"] else f"{e['stays']} stays" if e["stays"] else "known place"
+    if (s := e.get("season")) and not e["date_match"]:
+        kind += f", {s['stays_fitting']} fit the season: {s['looks']}"
+    return f"{e['place']} ({kind})" + (f". Was {t['without']}" if t["moved"] else "")
+
+
 def write_report(m, groups, out: Path, method: str):
+    trips = any("trips" in g.get("location", {}) for g in groups)
     lines = [
         "# Where were these photos taken?",
         "",
@@ -525,8 +610,8 @@ def write_report(m, groups, out: Path, method: str):
         f"{sum(p['people'] for p in m['photos'])} people were masked in "
         f"{sum(p['people'] > 0 for p in m['photos'])} photos. Guesses are city level (0.1 degree).",
         "",
-        "| Group | Photos | Where in the documents | Guess | Confidence | Views that agree | Text clues | Next to |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Group | Photos | Where in the documents | Guess | Confidence | Views that agree | Text clues | Next to |" + (" Known trips |" if trips else ""),
+        "|---|---|---|---|---|---|---|---|" + ("---|" if trips else ""),
     ]
     for g in groups:
         loc = g.get("location")
@@ -534,7 +619,8 @@ def write_report(m, groups, out: Path, method: str):
         conf = f"{loc['label']} ({loc['confidence']:.0%})" if loc else "-"
         fit = f"{round(loc['views_fitting'] * g['views'])} of {g['views']}" if loc else "-"
         lines.append(f"| [{g['id']}](contact_sheets/{g['id']}.jpg) | {len(g['photos'])} | {g['where']} | {guess} | "
-                     f"{conf} | {fit} | {g['clues']} | {', '.join(g['next_to'][:3])} |")
+                     f"{conf} | {fit} | {g['clues']} | {', '.join(g['next_to'][:3])} |"
+                     + (f" {trip_text(loc)} |" if trips else ""))
     lines += [
         "",
         "Confidence: the estimated chance that the guess is within 25 km, from how much of the combined evidence "
@@ -544,6 +630,10 @@ def write_report(m, groups, out: Path, method: str):
         "pages: a group with a weak guess (an indoor floor, a close-up) was often taken at the same place as its "
         "neighbour.",
     ]
+    if trips:
+        lines += ["", "Known trips: whether the supplied travel records or known places support the guess. They only "
+                  "choose between places the photos and text already suggest, and the confidence doesn't count them. "
+                  "'Was ...' means the photos alone pointed somewhere else."]
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -552,11 +642,18 @@ def write_report(m, groups, out: Path, method: str):
 
 def run(inputs, out, method: str = "auto", settings: CollectionSettings = CollectionSettings(),
         ocr: str = "auto", photo_text: str = "none", sheets: bool = True, log=print,
-        fill: str | None = None) -> list[dict]:
+        fill: str | None = None, trips=None, season: bool = True) -> list[dict]:
+    """trips: CSV files of known trips and places (trips.py), or None. season: with trips, also
+    compare the season in the outdoor photos with the dates of the stays (season.py)."""
     from .mask_fill import DEFAULT_FILL
     from .masking import PersonMasker
 
     fill = fill or DEFAULT_FILL
+    prior = None
+    if trips:
+        from .trips import TripPrior, load_visits
+
+        prior = TripPrior(load_visits(trips))  # before the slow steps, so a bad file fails at once
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     files = find_inputs(inputs)
@@ -593,6 +690,11 @@ def run(inputs, out, method: str = "auto", settings: CollectionSettings = Collec
     if evidence:
         idx_groups = merge_scenes(idx_groups, photos, evidence, settings)
     log(f"   {n_scenes} visual scenes -> {len(idx_groups)} places")
+    reader = features = None
+    if prior and season and evidence:
+        from .season import SeasonReader
+
+        reader, features = SeasonReader(), photo_features(m, out)
     log("5-6. Locating groups and writing the report...")
     groups = []
     (out / "contact_sheets").mkdir(exist_ok=True)
@@ -608,7 +710,9 @@ def run(inputs, out, method: str = "auto", settings: CollectionSettings = Collec
             for i in idx:
                 by_scene.setdefault(scene_of[i], []).append(photos[i])
             g["views"] = len(by_scene)
-            g["location"] = locate_group(list(by_scene.values()), evidence, clues, FuseSettings())
+            g["location"] = locate_group(list(by_scene.values()), evidence, clues, FuseSettings(), prior,
+                                          group_dates(m, members, settings) if prior else (),
+                                          reader.read([features[p["id"]] for p in members]) if reader else None)
         groups.append(g)
         if sheets:
             loc = g.get("location")
@@ -646,9 +750,15 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--fill", choices=FILLS, default=DEFAULT_FILL,
                     help="how the grey person masks are shown to the models (only for embedding; the saved photos "
                          "stay masked with grey); grey = as saved. See results/mask_fill")
+    ap.add_argument("--trips", nargs="+", metavar="CSV",
+                    help="known trips and places (place,lat,lon,start,end,source; see geolocate-trips): a gentle nudge "
+                         "between the places the photos already suggest")
+    ap.add_argument("--no-season", action="store_true", help="with --trips: don't compare the season in the photos "
+                    "with the dates of the trips")
     args = ap.parse_args(argv)
     s = CollectionSettings(group_threshold=args.group_threshold)
-    run(args.inputs, args.out, args.method, s, args.ocr, args.photo_text, fill=args.fill)
+    run(args.inputs, args.out, args.method, s, args.ocr, args.photo_text, fill=args.fill, trips=args.trips,
+        season=not args.no_season)
 
 
 if __name__ == "__main__":
